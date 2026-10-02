@@ -1,0 +1,308 @@
+# Caderno digital
+
+Cadernos → matérias → canvas infinito. Notas, sticky notes, tabelas, flashcards
+com repetição espaçada, formas e grifo.
+
+## Rodar
+
+```bash
+npm install
+npm start          # build + servidor em http://localhost:5173
+```
+
+Como aplicativo de janela (precisa do Rust — ver
+[DISTRIBUICAO.md](DISTRIBUICAO.md)):
+
+```bash
+npm run app:dev
+```
+
+Para trabalhar no app sem ter que logar a cada rebuild:
+
+```bash
+npm run start:dev  # mesma coisa, mas sem tela de login
+```
+
+O modo dev mostra uma faixa âmbar no topo e **não usa a nuvem** — sem sessão não
+há JWT, então tudo fica no `localStorage` deste navegador. O `npm start` normal
+sempre sai com a autenticação ligada; o bypass só existe se for pedido.
+
+```bash
+npm test           # sincronização, anexos, datas, métricas, anotações de PDF
+```
+
+### Sem internet
+
+O app abre offline. React e pdf.js ficam em `vendor/`, versionados, e o build os
+embute — nada de CDN em tempo de execução. Só a sincronização precisa de rede, e
+ela já espera não ter.
+
+### Abra por http://localhost, não por file://
+
+O `dist/index.html` é um arquivo só e até abre com duplo clique, mas em `file://`
+o `localStorage` é compartilhado entre todas as páginas locais e vários
+navegadores o desabilitam. Quando isso acontece a sessão do login não persiste e
+o app pede login toda vez. Pelo `npm start` isso não acontece.
+
+## Antes do primeiro uso: criar as tabelas
+
+Abra o **SQL Editor** do projeto `oefinyflomvlaeqxmqzt` e rode, nesta ordem:
+
+1. [`supabase/schema.sql`](supabase/schema.sql) — sincronização e histórico.
+   Sem isso o app funciona, mas fica preso no modo offline (tudo salvo só no
+   navegador, como era antes).
+2. [`supabase/bug_reports.sql`](supabase/bug_reports.sql) — reporte de bugs.
+   Sem isso o botão aparece, mas o envio falha.
+
+Para conferir se já rodou:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" "https://oefinyflomvlaeqxmqzt.supabase.co/rest/v1/documents?select=doc_key&limit=1" -H "apikey: SUA_ANON_KEY"
+```
+
+`200` com `[]` = a tabela existe (o RLS esconde as linhas de quem não está
+logado, então a lista vem vazia). `404` = ainda falta rodar o SQL.
+
+### Se o projeto for pausado
+
+No plano grátis o Supabase pausa o projeto após 7 dias sem uso — aconteceu em
+30/09/2026. Religar não perde nada (contas e dados voltam), mas **espere o status
+ficar `ACTIVE_HEALTHY` antes de rodar qualquer SQL**. Durante o `COMING_UP` o
+banco já aceita comandos, só que a restauração termina depois e substitui o banco
+pelo backup: uma migração aplicada nesse meio-tempo some sem aviso. Aconteceu na
+religação de 02/10.
+
+## Como a sincronização funciona
+
+A regra: **o aluno nunca espera a rede para continuar escrevendo.**
+
+1. Toda edição vai primeiro para o `localStorage`, na hora, e fica marcada como
+   pendente (`dirty`).
+2. Passado 1,2 s sem novas edições, o que está pendente sobe para o Supabase.
+3. Se a rede falhar, continua pendente. Uma varredura a cada 20 s — e o evento
+   `online` do navegador — tentam de novo até conseguir.
+
+Ao abrir uma matéria:
+
+| Situação | O que vence |
+|---|---|
+| Há trabalho local pendente | **o local** (e vai para a fila de upload) |
+| Nada pendente e existe versão na nuvem | **a nuvem** (é o caso de outro dispositivo) |
+| Só existe local | o local, marcado para migrar para a nuvem |
+| Sem rede | o local, e o app avisa "Offline — salvo aqui" |
+
+Trabalho não sincronizado nunca é sobrescrito pela nuvem. Esse caso está coberto
+por teste (`trabalho local não sincronizado vence a nuvem`).
+
+### Histórico e recuperação
+
+Um trigger no banco arquiva a versão **anterior** a cada gravação, guardando os
+40 snapshots mais recentes por matéria. O botão de histórico na barra de
+ferramentas do canvas lista esses pontos e permite restaurar qualquer um.
+Restaurar não destrói nada: o estado atual também vira um snapshot.
+
+### Estado da sincronização
+
+A pílula no canto inferior direito mostra: `Salvo na nuvem`, `Salvando...`,
+`Offline — salvo aqui` (âmbar, clicável para tentar de novo) ou
+`Falha ao sincronizar` (vermelho).
+
+A diferença entre os dois últimos é deliberada: erro **com** status HTTP é o
+servidor recusando (ex.: token expirado) e pede atenção; erro **sem** status é a
+rede não tendo chegado lá, o que é temporário e não deve assustar ninguém.
+`navigator.onLine` não serve para isso — ele dá `true` em wi-fi sem internet.
+
+## Planner de estudos
+
+Botão **Planner** na tela inicial. Duas abas:
+
+- **Calendário** — provas, trabalhos, metas e sessões de estudo com data marcada.
+  Cada tipo tem cor própria; o calendário mostra pontinhos nos dias com algo
+  marcado. Ao lado ficam os lembretes: **Atrasado** (vencido e não concluído, em
+  vermelho e separado do resto) e **Próximos 14 dias**.
+- **Rotina semanal** — os horários fixos que se repetem toda semana.
+
+Tudo mora num documento só (`planner`), então a sincronização, o histórico e a
+recuperação já existentes valem aqui sem nenhuma camada nova.
+
+### Datas: a armadilha do fuso
+
+Datas são strings `'YYYY-MM-DD'` e representam um **dia do calendário**, não um
+instante. `new Date('2026-09-07')` é interpretado como UTC e, no Brasil inteiro
+(a oeste de Greenwich), vira dia 6 às 21h — é assim que "prova amanhã" aparece
+como "prova hoje". Por isso [`planner-datas.js`](src/planner-datas.js) tem a
+função `deISO`, que constrói no fuso local, e **nada no planner chama
+`new Date(string)` diretamente.** Os testes cobrem isso, mais horário de verão
+(dias de 23 e 25 horas) e ano bissexto.
+
+### O que ainda não tem
+
+Lembrete como **notificação do sistema** (aparecer com o app fechado) exige
+service worker e permissão do navegador. Hoje os lembretes são a lista de
+próximos e atrasados dentro do app.
+
+## PDF no caderno
+
+Arraste um PDF para dentro do canvas de uma matéria: ele vira um cartão. Clicar
+em **Abrir** dá o leitor em tela cheia, com páginas, zoom, busca, exportação e
+as ferramentas de anotação — destacar, sublinhar, comentar e desenhar.
+
+### Onde cada coisa fica
+
+| O quê | Onde | Sincroniza? |
+|---|---|---|
+| Bytes do PDF | IndexedDB, neste dispositivo | **Não** |
+| Anotações, posição, nome | Na nota do canvas | **Sim** |
+
+O `localStorage` não serve pros bytes: só aceita string e estoura em poucos MB.
+Como as anotações viajam e o arquivo não, abrir o mesmo caderno em outro
+dispositivo mostra o cartão com a contagem de anotações, e o leitor avisa que o
+arquivo não está ali. Subir os bytes para o Supabase é um passo à parte, ainda
+não feito.
+
+Tirar o cartão do caderno apaga os bytes junto, senão o IndexedDB acumula
+arquivos que nada mais referencia.
+
+### Anotações: fração da página, nunca pixels
+
+Uma anotação é guardada em **fração da página (0 a 1)**. O aluno grifa com zoom
+1.4 num monitor grande e reabre com 0.4 num notebook — em pixels, o grifo
+apareceria no lugar errado, e grifo fora de lugar é pior que grifo nenhum. Só a
+tela converte para pixels; o disco só vê frações. Coberto por teste, incluindo
+ida e volta entre zooms diferentes.
+
+Duas decisões que vieram de olhar a tela funcionando:
+
+- **A barra de ferramentas tem altura fixa.** A paleta de cores e a faixa de
+  dica ficam sempre lá (esmaecidas no modo Ler). Quando apareciam só ao escolher
+  a ferramenta, a barra crescia, a página descia junto, e o primeiro arraste
+  caía acima do trecho que o aluno mirou — aconteceu comigo no primeiro teste.
+- **O zoom inicial cabe na largura.** Abrir um PDF já com barra de rolagem
+  horizontal é o primeiro atrito que faz alguém fechar o leitor.
+
+### Limites atuais
+
+- **Grifo é por retângulo arrastado**, não por seleção de texto. Funciona também
+  em PDF escaneado (que não tem camada de texto), que é metade do material de
+  estudo — mas não acompanha a linha do texto automaticamente.
+- **Exportar baixa o PDF original**, sem as anotações embutidas. Queimar as
+  anotações no arquivo exige outra biblioteca (`pdf-lib`).
+- A busca ignora acento e caixa: quem procura "fotossintese" acha "Fotossíntese".
+
+## Desempenho: instrumentação e dashboard
+
+Botão **Desempenho** na tela inicial. Quatro números no topo (estudado hoje,
+questões hoje, acertos nos últimos 7 dias, sequência de dias) e três gráficos:
+tempo por dia, taxa de acertos por dia e tempo por matéria.
+
+### O que é medido, e como
+
+**Tempo de estudo** — um cronômetro conta 15 s de cada vez enquanto uma matéria
+está aberta, e só conta se **a aba está visível E houve alguma interação nos
+últimos 3 minutos**. Aba esquecida aberta durante o almoço não vira tempo de
+estudo. Contar tempo a mais é pior que contar a menos: um número inflado faz o
+aluno confiar num progresso que não existe. O preço da escolha é que uma parada
+curta pode entrar como até 3 minutos de estudo.
+
+**Questões e acertos** — cada carta avaliada no modo de revisão. `Errei` é erro;
+`Difícil`, `Bom` e `Fácil` são acerto. Contar "difícil" como erro puniria
+justamente o que o aluno está aprendendo agora.
+
+**Sequência** — dias consecutivos com tempo *ou* revisão. Se hoje ainda não teve
+atividade a sequência **não** quebra: o dia mal começou, e zerar aí destruiria a
+sequência de todo mundo toda madrugada. A contagem passa a valer de ontem.
+
+### Detalhes que evitam mentira na tela
+
+- Sem nenhuma revisão, os acertos mostram `—`, nunca `0%`. Zero por cento diz
+  que o aluno errou tudo; a verdade é que ele não respondeu nada.
+- A linha de acertos **quebra** nos dias sem revisão em vez de ligar os pontos
+  por cima do buraco, o que inventaria um desempenho não medido.
+- As métricas têm um dono só, no topo da árvore. Se cada matéria aberta
+  gravasse o documento por conta própria, uma sobrescreveria a outra.
+- O histórico é podado em 400 dias na leitura, então documentos antigos se
+  limpam sozinhos.
+
+### Cores dos gráficos
+
+Um tom só — âmbar nas barras, verde na linha. No gráfico por matéria a
+identidade já vem do rótulo ao lado da barra, então cor categórica seria
+redundante; e a paleta de acentos do app **reprova** nos testes de separação
+para daltonismo quando usada como categórica (o validador do skill `dataviz`
+acusa ΔE 4.1 entre o âmbar e o verde sob deuteranopia). O contraste de ambos
+sobre o painel passa de 3:1.
+
+### Dados de exemplo
+
+Botão **Ver com dados de exemplo** (aparece no estado vazio e no rodapé). Gera
+30 dias plausíveis para ver a cara da tela antes de existir uso real. **Nunca é
+salvo** — entra só na hora de desenhar e sai ao desligar. Se virasse dado
+guardado, o aluno veria uma sequência de estudo que não fez. É determinístico,
+então a tela não dança a cada render.
+
+## Reporte de bugs
+
+Botão no canto inferior esquerdo da tela inicial. O aluno descreve o problema e
+pode anexar até **3 arquivos de 25 MB** cada — imagem (PNG, JPG, WEBP, GIF) ou
+vídeo (MP4, WEBM, MOV). O limite de 25 MB é validado no cliente *e* no bucket;
+os dois valores estão amarrados por teste, porque se um mudar sem o outro o
+aluno espera o upload inteiro pra só então tomar erro do servidor.
+
+Junto com o texto vai o navegador, o idioma e o tamanho da tela — sem isso todo
+reporte vira "não funciona aqui" e não dá pra reproduzir. As anotações do aluno
+**não** são enviadas, e o modal diz isso na tela.
+
+Para ler os reportes: tabela `bug_reports` e bucket `bug-reports` no painel do
+Supabase. O RLS deixa cada aluno ver só os próprios; o painel usa service role e
+enxerga todos.
+
+No modo dev o envio é **simulado** — valida tudo, mostra os mesmos passos, joga
+os detalhes no console e avisa na tela que nada saiu dali.
+
+## Estrutura
+
+```
+src/App.jsx         app (auth, sync, reporte de bug, telas, canvas)
+src/planner.jsx     planner de estudos (calendário e rotina)
+src/planner-datas.js contas de data do planner (puras, testadas)
+src/pdf.jsx         cartão e leitor de PDF (pdf.js sob demanda, via CDN)
+src/pdf-anotacoes.js geometria das anotações (pura, testada)
+src/arquivos.js     bytes dos PDFs no IndexedDB
+src/dashboard.jsx   dashboard de desempenho (gráficos em SVG inline)
+src/metricas.js     agregações do dashboard (puras, testadas)
+src/icons.js        ícones inline (substituem lucide-react)
+supabase/           schema.sql (sync) e bug_reports.sql
+scripts/            build.mjs, vendor.mjs (baixa as libs), serve.mjs
+vendor/             React e pdf.js versionados — o app abre offline
+src-tauri/          esqueleto do aplicativo de janela (Tauri)
+test/               sincronização, anexos, datas, métricas, anotações de PDF
+```
+
+## Distribuição
+
+O alvo é um **.exe** que o aluno instala, com atualização automática, empacotado
+com **Tauri**. Estado do trabalho e os passos que faltam:
+[DISTRIBUICAO.md](DISTRIBUICAO.md).
+
+A versão aparece no canto inferior esquerdo da tela inicial e vai junto de todo
+reporte de bug. Ela mora em três arquivos (`package.json`,
+`src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`) e **o build recusa
+compilar se divergirem** — num app que se atualiza sozinho, versão errada é
+problema sério.
+
+Este app **não roda como Artifact do Claude**: a CSP bloqueia `fetch` para hosts
+fora da allowlist, e login e sincronização falam com `supabase.co`.
+
+## Próximos passos
+
+1. **Terminar o .exe** — falta instalar o Rust, gerar a chave de assinatura e
+   ligar a verificação de atualização. Ver [DISTRIBUICAO.md](DISTRIBUICAO.md).
+2. **IA** — busca semântica nas anotações e geração de flashcards.
+3. Sincronizar os bytes dos PDFs; exportar PDF com as anotações embutidas.
+
+### Dois limites do plano grátis a resolver antes de ter alunos
+
+- **O projeto Supabase pausa após 7 dias sem atividade.** Os dados não somem,
+   mas a sincronização para até alguém religar no painel.
+- **1 GB de storage no total**, somando todos os alunos. Isso aperta assim que
+   os PDFs entrarem.

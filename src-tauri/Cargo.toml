@@ -1,0 +1,22 @@
+[package]
+name = "caderno-digital"
+version = "0.3.0"
+description = "Caderno digital para estudantes"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+# o generate_context!() embute a configuração dos plugins como JSON e
+# referencia estes dois crates diretamente
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri-plugin-updater = "2"
+tauri-plugin-process = "2"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
