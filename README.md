@@ -249,6 +249,39 @@ salvo** — entra só na hora de desenhar e sai ao desligar. Se virasse dado
 guardado, o aluno veria uma sequência de estudo que não fez. É determinístico,
 então a tela não dança a cada render.
 
+## IA: gerar flashcards
+
+Botão **IA** na barra do canvas de uma matéria. Dois modos:
+
+- **Das minhas anotações** — usa só o texto dos blocos da matéria (texto,
+  anotação, tabela, texto solto). O pedido proíbe acrescentar fatos de fora, e o
+  texto do aluno vai cercado como dado, não como instrução.
+- **Da internet** — a IA pesquisa e cada cartão vem com o link da página de onde
+  a informação saiu.
+
+Os cartões aparecem primeiro numa revisão: o aluno desmarca os ruins e só então
+eles entram no caderno, marcados como **IA** (com o link da fonte, quando
+houver). Depois disso são flashcards normais e entram no modo Revisar.
+
+### Quem é a IA, por enquanto
+
+**O Claude Code instalado no PC, logado na conta do dono do app.** Sem chave de
+API e sem custo extra — consome o limite do plano do Claude. Só serve enquanto o
+app for de uso pessoal: para abrir ao público, troca-se o fornecedor, e só
+`gerarFlashcards` em [`src/ia.js`](src/ia.js) e o comando em
+[`src-tauri/src/ia.rs`](src-tauri/src/ia.rs) mudam.
+
+### Isolamento — exigência explícita
+
+A IA do app **não cria conversa, não guarda histórico e não escreve na memória**
+do Claude Code. Cada opção em `ia.rs` fecha uma porta (`--no-session-persistence`,
+`--tools ""`, nenhum conector MCP, nenhuma configuração/hook do usuário, sem
+skills, prompt de sistema próprio). Medido antes e depois de rodar os dois modos:
+nenhum arquivo novo em `~/.claude` além do backup em rodízio que o próprio Claude
+Code faz da sua configuração (sem nada do conteúdo gerado), e nada novo no
+`~/.claude.json`. O prompt próprio também derrubou o consumo de ~26 mil para
+menos de mil tokens por pedido.
+
 ## Reporte de bugs
 
 Botão no canto inferior esquerdo da tela inicial. O aluno descreve o problema e
@@ -304,7 +337,7 @@ fora da allowlist, e login e sincronização falam com `supabase.co`.
 
 ## Próximos passos
 
-1. **IA** — busca semântica nas anotações e geração de flashcards.
+1. **IA para o público** — trocar o Claude Code local por um fornecedor que sirva a todos (ver pesquisa na memória: Groq). Busca semântica nas anotações.
 2. Sincronizar os bytes dos PDFs; exportar PDF com as anotações embutidas.
 3. Certificado de assinatura de código, para o Windows parar de avisar na instalação.
 

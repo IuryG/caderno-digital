@@ -1,11 +1,13 @@
 import React, { useState, useRef, useCallback, useEffect, useLayoutEffect, useContext, useMemo } from 'react';
-import { FileText, StickyNote, LayoutGrid, Highlighter, Slash, ArrowUpRight, Circle, X, Pin, Maximize, Bold, Italic, Minus, Search, RotateCw, Star, Layers, Brain, ArrowLeft, ChevronLeft, ChevronRight, Plus, Square, Triangle, Type, Trash2, Settings2, LogOut, Cloud, CloudOff, Check, History, Bug, Calendar } from './icons.js';
+import { FileText, StickyNote, LayoutGrid, Highlighter, Slash, ArrowUpRight, Circle, X, Pin, Maximize, Bold, Italic, Minus, Search, RotateCw, Star, Layers, Brain, ArrowLeft, ChevronLeft, ChevronRight, Plus, Square, Triangle, Type, Trash2, Settings2, LogOut, Cloud, CloudOff, Check, History, Bug, Calendar, Sparkles, ExternalLink } from './icons.js';
 import { PlannerScreen } from './planner.jsx';
 import { DashboardScreen } from './dashboard.jsx';
 import { PdfCard, PdfViewer, abrirDocumento } from './pdf.jsx';
 import { salvarArquivo, apagarArquivo, novoArquivoId, recusarPdf } from './arquivos.js';
 import { podar, registrarTempoNoDia, registrarRevisaoNoDia, DIA_VAZIO } from './metricas.js';
 import { hojeISO } from './planner-datas.js';
+import { PainelIA } from './painel-ia.jsx';
+import { textoParaHtml, abrirLink, dominio } from './ia.js';
 import { procurarAtualizacao, instalarEReiniciar } from './atualizacao.js';
 
 const SUPABASE_URL = 'https://oefinyflomvlaeqxmqzt.supabase.co';
@@ -1470,6 +1472,21 @@ function FlashcardNote({ note, isDragging, isSearchHit, onDragStart, onDelete, o
         <div style={{ display: 'flex', gap: 3 }}>
           <span style={dotStyle} /><span style={dotStyle} /><span style={dotStyle} />
         </div>
+        {note.ia && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginLeft: 'auto', marginRight: 6 }}>
+            <span title="Gerado por IA — confira antes de estudar" style={{ fontSize: 9.5, letterSpacing: 0.4, color: '#d9a55c', border: '1px solid rgba(217,165,92,0.35)', borderRadius: 4, padding: '0 4px', lineHeight: '14px' }}>IA</span>
+            {note.ia.fonte && (
+              <button
+                onMouseDown={(e) => e.stopPropagation()}
+                onClick={() => abrirLink(note.ia.fonte)}
+                title={note.ia.fonte}
+                style={{ display: 'flex', alignItems: 'center', gap: 3, background: 'none', border: 'none', padding: 0, cursor: 'pointer', color: 'rgba(232,227,216,0.45)', fontSize: 10.5 }}
+              >
+                <ExternalLink size={10} /> fonte
+              </button>
+            )}
+          </div>
+        )}
         <button onClick={() => onDelete(note.id)} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: 'rgba(232,227,216,0.4)', display: 'flex', padding: 2 }}>
           <X size={13} />
         </button>
@@ -1566,7 +1583,7 @@ function FloatingText({ note, isDragging, onDragStart, onDelete, onContentInput,
   );
 }
 
-function DigitalNotebook({ materiaId, ativa, onTempo, onRevisao }) {
+function DigitalNotebook({ materiaId, materiaNome, ativa, onTempo, onRevisao }) {
   const store = useStore();
   const docKey = notebookKey(materiaId);
   const contarTempo = useCallback((segundos) => onTempo(materiaId, segundos), [onTempo, materiaId]);
@@ -1574,6 +1591,7 @@ function DigitalNotebook({ materiaId, ativa, onTempo, onRevisao }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [reloadToken, setReloadToken] = useState(0);
   const [pdfAberto, setPdfAberto] = useState(null);
+  const [painelIA, setPainelIA] = useState(false);
   const [importando, setImportando] = useState(null);
   const [avisoArquivo, setAvisoArquivo] = useState(null);
   const [arrastandoArquivo, setArrastandoArquivo] = useState(false);
@@ -1696,6 +1714,34 @@ function DigitalNotebook({ materiaId, ativa, onTempo, onRevisao }) {
     if (!arquivos.length) return;
     const centro = screenToWorld(e.clientX, e.clientY);
     arquivos.forEach((file, i) => importarPdf(file, centro.x + i * 24, centro.y + i * 24));
+  };
+
+  // Cartões aprovados no painel da IA viram flashcards comuns — entram no modo
+  // Revisar como qualquer outro —, mas guardam de onde vieram (modo e fonte),
+  // para o cartão mostrar que foi gerado por IA e permitir conferir a fonte.
+  const adicionarCartoesIA = (cartoes, modo) => {
+    if (!cartoes.length || !outerRef.current) return;
+    const rect = outerRef.current.getBoundingClientRect();
+    const centro = screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    const colunas = Math.min(3, cartoes.length);
+    const x0 = centro.x - (colunas * 240) / 2;
+    const y0 = centro.y - 110;
+    setMaxZ((prevZ) => {
+      let z = prevZ;
+      const novos = cartoes.map((c, i) => {
+        z += 1;
+        return {
+          id: nextId(), type: 'flashcard',
+          x: x0 + (i % colunas) * 240, y: y0 + Math.floor(i / colunas) * 230,
+          width: 220, height: 150, z,
+          front: textoParaHtml(c.frente), back: textoParaHtml(c.verso),
+          flipped: false, difficulty: 0, srs: null,
+          ia: { modo, fonte: c.fonte || null, em: Date.now() },
+        };
+      });
+      setNotes((prev) => [...prev, ...novos]);
+      return z;
+    });
   };
 
   const atualizarAnotacoes = useCallback((noteId, anotacoes) => {
@@ -2154,6 +2200,9 @@ function DigitalNotebook({ materiaId, ativa, onTempo, onRevisao }) {
         <button className="caderno-btn" onClick={() => addNote('flashcard')} style={toolBtnStyle(false)}>
           <Layers size={15} /><span>Flashcard</span>
         </button>
+        <button className="caderno-btn" onClick={() => setPainelIA(true)} title="Gerar flashcards com IA" style={toolBtnStyle(painelIA)}>
+          <Sparkles size={15} /><span>IA</span>
+        </button>
 
         <div style={{ width: 1, height: 22, background: 'rgba(232,227,216,0.12)', margin: '0 2px' }} />
 
@@ -2452,6 +2501,14 @@ function DigitalNotebook({ materiaId, ativa, onTempo, onRevisao }) {
                     </div>
                     <div className="flip-card-face" style={{ position: 'absolute', inset: 0, background: '#2a2436', border: '1px solid rgba(217,165,92,0.25)', borderRadius: 14, padding: 24, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', transform: 'rotateY(180deg)', boxShadow: '0 20px 50px rgba(0,0,0,0.5)' }}>
                       <div className="note-content" style={{ color: '#ece7db', fontSize: 17, lineHeight: 1.5 }} dangerouslySetInnerHTML={{ __html: card.back || '<span style="opacity:0.4">(sem resposta)</span>' }} />
+                      {card.ia && card.ia.fonte && (
+                        <button
+                          onClick={() => abrirLink(card.ia.fonte)}
+                          style={{ position: 'absolute', bottom: 12, left: 0, right: 0, margin: '0 auto', width: 'fit-content', display: 'flex', alignItems: 'center', gap: 4, background: 'none', border: 'none', color: '#d9a55c', fontSize: 11.5, cursor: 'pointer' }}
+                        >
+                          <ExternalLink size={11} /> fonte: {dominio(card.ia.fonte)}
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -2479,6 +2536,15 @@ function DigitalNotebook({ materiaId, ativa, onTempo, onRevisao }) {
 
       {historyOpen && (
         <HistoryPanel docKey={docKey} onClose={() => setHistoryOpen(false)} onRestore={restoreSnapshot} />
+      )}
+
+      {painelIA && (
+        <PainelIA
+          notes={notes}
+          materiaNome={materiaNome}
+          onAdicionar={adicionarCartoesIA}
+          onFechar={() => setPainelIA(false)}
+        />
       )}
 
       {(arrastandoArquivo || importando) && (
@@ -3051,6 +3117,7 @@ function App({ onLogout, email }) {
         <div key={mid} style={{ display: (view === 'canvas' && activeMateriaId === mid) ? 'block' : 'none', position: 'absolute', inset: 0 }}>
           <DigitalNotebook
             materiaId={mid}
+            materiaNome={(cadernos.flatMap((c) => c.materias || []).find((m) => m.id === mid) || {}).name}
             ativa={view === 'canvas' && activeMateriaId === mid}
             onTempo={registrarTempo}
             onRevisao={registrarRevisao}

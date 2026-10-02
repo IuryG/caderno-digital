@@ -135,3 +135,10 @@ export function Download({ size, style }) { return React.createElement(Icon, { s
     React.createElement("path", { d: "M4 20h16" })); }
 export function MessageSquare({ size, style }) { return React.createElement(Icon, { size: size, style: style },
     React.createElement("path", { d: "M4 4h16v12H9l-5 4z" })); }
+export function Sparkles({ size, style }) { return React.createElement(Icon, { size: size, style: style },
+    React.createElement("path", { d: "M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" }),
+    React.createElement("path", { d: "M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z" })); }
+export function ExternalLink({ size, style }) { return React.createElement(Icon, { size: size, style: style },
+    React.createElement("path", { d: "M14 4h6v6" }),
+    React.createElement("line", { x1: "10", y1: "14", x2: "20", y2: "4" }),
+    React.createElement("path", { d: "M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5" })); }

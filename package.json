@@ -1,11 +1,11 @@
 {
   "name": "caderno-digital",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "private": true,
   "type": "module",
   "description": "Caderno digital para estudantes — cadernos, matérias e canvas infinito.",
   "scripts": {
-    "test": "node test/build.mjs && node --test test/sync.test.mjs test/bug-report.test.mjs test/planner-datas.test.mjs test/metricas.test.mjs test/pdf-anotacoes.test.mjs",
+    "test": "node test/build.mjs && node --test test/sync.test.mjs test/bug-report.test.mjs test/planner-datas.test.mjs test/metricas.test.mjs test/pdf-anotacoes.test.mjs test/ia.test.mjs",
     "build": "node scripts/build.mjs",
     "dev": "node scripts/build.mjs --dev",
     "serve": "node scripts/serve.mjs",
@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@tauri-apps/api": "~2.12",
+    "@tauri-apps/plugin-opener": "~2.7",
     "@tauri-apps/plugin-process": "~2.4",
     "@tauri-apps/plugin-updater": "~2.13"
   }
