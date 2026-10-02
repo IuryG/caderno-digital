@@ -3110,19 +3110,25 @@ export default function Root() {
     setAuthState('out');
   };
 
+  // O aviso de atualização aparece em TODAS as telas, inclusive no login. Se
+  // uma versão sair com o login quebrado, a correção só chega ao aluno se ele
+  // puder vê-la sem conseguir entrar — que é exatamente para isso que o canal
+  // de atualização existe.
+  const aviso = atualizacao && (
+    <AvisoAtualizacao atualizacao={atualizacao} onDispensar={() => setAtualizacao(null)} />
+  );
+
   if (!DEV_NO_AUTH) {
-    if (authState === 'checking') return <LoadingScreen />;
-    if (authState === 'out') return <AuthScreen onAuthenticated={handleAuthenticated} />;
+    if (authState === 'checking') return <><LoadingScreen />{aviso}</>;
+    if (authState === 'out') return <><AuthScreen onAuthenticated={handleAuthenticated} />{aviso}</>;
   }
   return (
     <SyncContext.Provider value={store}>
       <BugReportContext.Provider value={bugReporter}>
-          <App onLogout={handleLogout} email={session ? session.email : null} />
+        <App onLogout={handleLogout} email={session ? session.email : null} />
         <SyncStatus status={syncStatus} devMode={DEV_NO_AUTH} onRetry={() => store && store.flushPending()} />
         {DEV_NO_AUTH && <DevBanner />}
-        {atualizacao && (
-          <AvisoAtualizacao atualizacao={atualizacao} onDispensar={() => setAtualizacao(null)} />
-        )}
+        {aviso}
       </BugReportContext.Provider>
     </SyncContext.Provider>
   );
