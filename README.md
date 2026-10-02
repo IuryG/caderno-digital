@@ -10,11 +10,20 @@ npm install
 npm start          # build + servidor em http://localhost:5173
 ```
 
-Como aplicativo de janela (precisa do Rust — ver
-[DISTRIBUICAO.md](DISTRIBUICAO.md)):
+Como aplicativo de janela:
 
 ```bash
 npm run app:dev
+```
+
+Publicar uma versão para os alunos (detalhes em [DISTRIBUICAO.md](DISTRIBUICAO.md)):
+
+```bash
+npm run versao 0.3.3
+```
+
+```bash
+npm run publicar -- "O que mudou"
 ```
 
 Para trabalhar no app sem ter que logar a cada rebuild:
@@ -295,10 +304,9 @@ fora da allowlist, e login e sincronização falam com `supabase.co`.
 
 ## Próximos passos
 
-1. **Terminar o .exe** — falta instalar o Rust, gerar a chave de assinatura e
-   ligar a verificação de atualização. Ver [DISTRIBUICAO.md](DISTRIBUICAO.md).
-2. **IA** — busca semântica nas anotações e geração de flashcards.
-3. Sincronizar os bytes dos PDFs; exportar PDF com as anotações embutidas.
+1. **IA** — busca semântica nas anotações e geração de flashcards.
+2. Sincronizar os bytes dos PDFs; exportar PDF com as anotações embutidas.
+3. Certificado de assinatura de código, para o Windows parar de avisar na instalação.
 
 ### Dois limites do plano grátis a resolver antes de ter alunos
 

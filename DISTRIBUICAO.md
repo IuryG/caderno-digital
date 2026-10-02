@@ -82,45 +82,66 @@ Executar assim mesmo**. Para alunos, isso assusta e faz desistir. Resolver exige
 um certificado de assinatura de código, que é pago. Não é a mesma coisa que a
 chave do atualizador do passo 2, que é gratuita.
 
-### 2. Gerar a chave de assinatura do atualizador
+## Canal de atualização — pronto e testado (02/10/2026)
 
-O atualizador só aceita pacotes assinados por você. **Isso não é opcional:** um
-programa que baixa e executa código de um endereço na internet é exatamente o
-alvo de quem quer distribuir malware pelo seu canal.
+| O quê | Onde |
+|---|---|
+| Código | [IuryG/caderno-digital](https://github.com/IuryG/caderno-digital) — **privado** |
+| Instaladores e `latest.json` | [IuryG/caderno-digital-releases](https://github.com/IuryG/caderno-digital-releases) — **público** |
+| Chave de assinatura | `%USERPROFILE%\.tauri\caderno-digital.key` — **fora do repositório** |
+
+São dois repositórios porque o app do aluno precisa baixar a atualização sem
+login, e isso exige um lugar público — mas tornar o *código* público não se
+desfaz. O público guarda só o que você distribuiria de qualquer jeito.
+
+### Publicar uma versão
 
 ```bash
-npm run tauri signer generate -- -w %USERPROFILE%\.tauri\caderno-digital.key
+npm run versao 0.3.3
 ```
 
-O comando devolve uma chave **pública** e cria a **privada** no caminho indicado.
-
-- A pública vai em `src-tauri/tauri.conf.json`, no lugar de
-  `COLE-AQUI-A-CHAVE-PUBLICA-...`.
-- A privada **nunca** entra no repositório. Se ela vazar, qualquer um consegue
-  publicar uma "atualização" que os alunos vão instalar confiando em você. Se
-  ela for perdida, ninguém mais consegue atualizar — nem você.
-
-### 3. Apontar o endereço das atualizações
-
-Em `tauri.conf.json`, trocar `SEU-USUARIO` pelo seu usuário do GitHub (o `gh`
-desta máquina está logado como **IuryG**):
-
-```
-https://github.com/SEU-USUARIO/caderno-digital/releases/latest/download/latest.json
+```bash
+npm run publicar -- "O que mudou, em uma frase que o aluno entenda"
 ```
 
-O projeto ainda não é um repositório git. Quando for, GitHub Releases hospeda os
-instaladores de graça.
+O `publicar` compila assinado, monta o `latest.json`, cria a release e no fim
+**confere que o endereço público já devolve a versão nova**. Ele se recusa a:
 
-### 4. Testar uma atualização real
+- republicar uma versão que já existe (uma versão publicada é imutável: quem baixou
+  recebeu aquele arquivo — corrigir é publicar a próxima);
+- publicar um build de dev (o build marca o próprio modo no `<meta name="caderno-modo">`);
+- seguir sem notas ou sem a chave.
 
-Publicar a `0.3.0`, instalar, publicar a `0.3.1`, e ver o app se atualizar
-sozinho. Enquanto isso não acontecer de ponta a ponta, o canal não existe.
+O `versao` muda os três arquivos de uma vez e recusa voltar versão — o
+atualizador só instala o que for maior que o instalado.
 
-Para cada release, o GitHub precisa receber o instalador **e** um `latest.json`
-com a versão, as notas e a assinatura. O `npm run app:build` gera o instalador e
-o arquivo de assinatura; montar o `latest.json` a partir deles é o último
-pedaço, e faço junto do primeiro lançamento de verdade.
+### Como foi testado
+
+1. Publiquei a 0.3.0 e instalei **baixando do GitHub**, como um aluno faria.
+2. Publiquei a 0.3.1. A 0.3.0 instalada encontrou, baixou e conferiu a assinatura.
+3. O teste achou um bug: o aviso de atualização só aparecia **depois do login**. Se
+   uma versão saísse com o login quebrado, a correção nunca seria oferecida.
+   Corrigido e publicado como 0.3.2.
+4. A 0.3.0 instalada se atualizou sozinha para a 0.3.2: instalou, reabriu, e o
+   app reporta `0.3.2`. A pasta de dados do aluno saiu **idêntica** (287
+   arquivos, 34,6 MB antes e depois).
+
+Para depurar o app instalado sem fechar a janela de quem está usando: rode uma
+segunda instância com `WEBVIEW2_USER_DATA_FOLDER` apontando para uma pasta
+própria e `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9222`.
+Sem a pasta própria, o WebView2 recusa duas instâncias com opções diferentes.
+
+### A chave de assinatura
+
+**Faça backup dela agora** (pendrive, gerenciador de senhas). Se ela for perdida,
+os apps já instalados nunca mais aceitam uma atualização — cada aluno teria que
+desinstalar e baixar de novo. Se vazar, alguém pode publicar uma "atualização"
+que os alunos instalam confiando em você.
+
+Ela foi gerada **sem senha**, porque a geração foi automatizada e não havia como
+digitar uma. Trocar por uma chave com senha custa nada **agora**, enquanto só a
+sua máquina tem o app; depois do lançamento, trocar a chave significa os mesmos
+problemas de perdê-la.
 
 ## Duas regras para depois do primeiro lançamento
 
