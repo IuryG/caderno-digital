@@ -21,11 +21,12 @@ export const useState = hook;
 export const useRef = hook;
 export const useCallback = hook;
 export const useEffect = hook;
+export const useLayoutEffect = hook;
 export const useContext = hook;
 export const useMemo = hook;
 export const createElement = () => null;
 export const createContext = (value) => ({ Provider: null, Consumer: null, _currentValue: value });
-export default { useState, useRef, useCallback, useEffect, useContext, useMemo, createElement, createContext };
+export default { useState, useRef, useCallback, useEffect, useLayoutEffect, useContext, useMemo, createElement, createContext };
 `
 );
 

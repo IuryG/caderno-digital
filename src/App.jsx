@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback, useEffect, useContext, useMemo } from 'react';
+import React, { useState, useRef, useCallback, useEffect, useLayoutEffect, useContext, useMemo } from 'react';
 import { FileText, StickyNote, LayoutGrid, Highlighter, Slash, ArrowUpRight, Circle, X, Pin, Maximize, Bold, Italic, Minus, Search, RotateCw, Star, Layers, Brain, ArrowLeft, ChevronLeft, ChevronRight, Plus, Square, Triangle, Type, Trash2, Settings2, LogOut, Cloud, CloudOff, Check, History, Bug, Calendar } from './icons.js';
 import { PlannerScreen } from './planner.jsx';
 import { DashboardScreen } from './dashboard.jsx';
@@ -1279,7 +1279,41 @@ function ShapeEl({ shape, onDelete, preview }) {
   );
 }
 
-function NoteCard({ note, isDragging, isAttachTarget, isSearchHit, onDragStart, onDelete, onContentInput, onFocusNote, onTextMouseUp, onNameChange }) {
+// Bloco editável que mostra o que foi salvo.
+//
+// Antes, o texto era salvo a cada tecla mas nunca devolvido à tela: ao reabrir
+// o app, todo bloco aparecia vazio, embora os dados estivessem guardados e
+// sincronizados. Aqui o conteúdo salvo entra na tela ao montar — e de novo
+// sempre que mudar por fora (restaurar do histórico, chegar de outro
+// dispositivo). Enquanto o aluno digita, a tela já é a fonte da verdade: só
+// reescrevemos quando o valor salvo difere do que está nela, senão o cursor
+// voltaria para o começo a cada tecla.
+function Editavel({ as: Tag = 'div', html, texto = false, onChange, ...resto }) {
+  const ref = useRef(null);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const valor = html || '';
+    if (texto) {
+      if (el.textContent !== valor) el.textContent = valor;
+    } else if (el.innerHTML !== valor) {
+      el.innerHTML = valor;
+    }
+  }, [html, texto]);
+
+  return (
+    <Tag
+      ref={ref}
+      contentEditable
+      suppressContentEditableWarning
+      onInput={(e) => onChange(texto ? e.currentTarget.textContent : e.currentTarget.innerHTML)}
+      {...resto}
+    />
+  );
+}
+
+function NoteCard({ note, isDragging, isAttachTarget, isSearchHit, onDragStart, onDelete, onContentInput, onFocusNote, onNameChange }) {
   const isSticky = note.type === 'sticky';
   const rotation = isSticky ? (isDragging ? 0 : note.rotation) : 0;
   const highlighted = isAttachTarget || isSearchHit;
@@ -1332,12 +1366,10 @@ function NoteCard({ note, isDragging, isAttachTarget, isSearchHit, onDragStart, 
           <X size={13} />
         </button>
       </div>
-      <div
-        contentEditable
-        suppressContentEditableWarning
+      <Editavel
+        html={note.content}
         className="note-content"
-        onInput={(e) => onContentInput(note.id, e.currentTarget.innerHTML)}
-        onMouseUp={onTextMouseUp}
+        onChange={(html) => onContentInput(note.id, html)}
         onFocus={() => onFocusNote(note.id)}
         data-placeholder={isSticky ? 'Escreva aqui...' : 'Comece a escrever...'}
         style={{
@@ -1387,12 +1419,13 @@ function TableNote({ note, isDragging, isSearchHit, onDragStart, onDelete, onFoc
             {note.rowIds.map((rowId, ri) => (
               <tr key={rowId}>
                 {note.colIds.map((colId) => (
-                  <td
+                  <Editavel
+                    as="td"
                     key={colId}
-                    contentEditable
-                    suppressContentEditableWarning
+                    texto
+                    html={(note.cellContent || {})[`${rowId}-${colId}`]}
                     onFocus={() => onFocusNote(note.id)}
-                    onInput={(e) => onCellInput(note.id, `${rowId}-${colId}`, e.currentTarget.textContent)}
+                    onChange={(conteudo) => onCellInput(note.id, `${rowId}-${colId}`, conteudo)}
                     style={{
                       border: '1px solid rgba(232,227,216,0.12)',
                       minWidth: 64, padding: '5px 8px', fontSize: 13.5,
@@ -1449,24 +1482,22 @@ function FlashcardNote({ note, isDragging, isSearchHit, onDragStart, onDelete, o
         >
           <div className="flip-card-face" style={{ position: 'absolute', inset: 0, background: '#232030', border: faceBorder, boxShadow: faceShadow, borderRadius: 10, padding: '10px 12px', display: 'flex', flexDirection: 'column', overflow: 'auto' }}>
             <div style={{ fontSize: 10, color: 'rgba(232,227,216,0.35)', marginBottom: 4, textTransform: 'uppercase', letterSpacing: 0.5 }}>Frente</div>
-            <div
-              contentEditable
-              suppressContentEditableWarning
+            <Editavel
+              html={note.front}
               className="note-content"
               onFocus={() => onFocusNote(note.id)}
-              onInput={(e) => onSideInput(note.id, 'front', e.currentTarget.innerHTML)}
+              onChange={(html) => onSideInput(note.id, 'front', html)}
               data-placeholder="Pergunta..."
               style={{ flex: 1, outline: 'none', color: '#ece7db', fontSize: 14, lineHeight: 1.5, cursor: 'text' }}
             />
           </div>
           <div className="flip-card-face" style={{ position: 'absolute', inset: 0, background: '#2a2436', border: faceBorder, boxShadow: faceShadow, borderRadius: 10, padding: '10px 12px', display: 'flex', flexDirection: 'column', overflow: 'auto', transform: 'rotateY(180deg)' }}>
             <div style={{ fontSize: 10, color: 'rgba(232,227,216,0.35)', marginBottom: 4, textTransform: 'uppercase', letterSpacing: 0.5 }}>Verso</div>
-            <div
-              contentEditable
-              suppressContentEditableWarning
+            <Editavel
+              html={note.back}
               className="note-content"
               onFocus={() => onFocusNote(note.id)}
-              onInput={(e) => onSideInput(note.id, 'back', e.currentTarget.innerHTML)}
+              onChange={(html) => onSideInput(note.id, 'back', html)}
               data-placeholder="Resposta..."
               style={{ flex: 1, outline: 'none', color: '#ece7db', fontSize: 14, lineHeight: 1.5, cursor: 'text' }}
             />
@@ -1523,11 +1554,10 @@ function FloatingText({ note, isDragging, onDragStart, onDelete, onContentInput,
       >
         <X size={10} />
       </button>
-      <div
-        contentEditable
-        suppressContentEditableWarning
+      <Editavel
+        html={note.content}
         className="note-content-floating"
-        onInput={(e) => onContentInput(note.id, e.currentTarget.innerHTML)}
+        onChange={(html) => onContentInput(note.id, html)}
         onFocus={() => onFocusNote(note.id)}
         data-placeholder="Texto..."
         style={{ outline: 'none', color: '#ece7db', fontSize: 17, fontWeight: 600, cursor: 'text', minWidth: 24, whiteSpace: 'pre-wrap' }}
@@ -1990,16 +2020,44 @@ function DigitalNotebook({ materiaId, ativa, onTempo, onRevisao }) {
     }
   };
 
-  const handleTextMouseUp = () => {
-    const selection = window.getSelection();
-    if (activeTool === 'highlight' && selection && selection.toString().length > 0) {
+  // Grifar: o aluno liga a ferramenta, escolhe a cor e depois seleciona o texto.
+  //
+  // O "soltar o mouse" é ouvido no documento inteiro, não no bloco. Quem
+  // arrasta para selecionar quase sempre passa do fim da frase e solta fora do
+  // bloco — antes, nesse caso, nada acontecia. E vale para qualquer bloco com
+  // texto (anotação, flashcard, tabela, texto solto), não só para as notas.
+  useEffect(() => {
+    if (!ativa || activeTool !== 'highlight') return undefined;
+
+    const grifarSelecao = () => {
+      const selecao = window.getSelection();
+      if (!selecao || selecao.isCollapsed || !selecao.toString().trim()) return;
+
+      const trecho = selecao.getRangeAt(0);
+      const no = trecho.commonAncestorContainer;
+      const elemento = no.nodeType === 1 ? no : no.parentElement;
+      const editavel = elemento && elemento.closest('[contenteditable="true"]');
+      // seleção que atravessa dois blocos, ou fora deste caderno: não mexe
+      if (!editavel || !outerRef.current || !outerRef.current.contains(editavel)) return;
+
+      // o execCommand age sobre o elemento com foco; focar pode mexer na seleção
+      if (document.activeElement !== editavel) {
+        editavel.focus();
+        selecao.removeAllRanges();
+        selecao.addRange(trecho);
+      }
       try {
         document.execCommand('hiliteColor', false, highlightColor);
       } catch (err) {
         try { document.execCommand('backColor', false, highlightColor); } catch (err2) { /* no-op */ }
       }
-    }
-  };
+      // o próprio execCommand dispara o "input" do bloco, que salva o conteúdo
+      selecao.collapseToEnd();
+    };
+
+    document.addEventListener('mouseup', grifarSelecao);
+    return () => document.removeEventListener('mouseup', grifarSelecao);
+  }, [ativa, activeTool, highlightColor]);
 
   const zoomBy = (factor) => {
     const rect = outerRef.current.getBoundingClientRect();
@@ -2035,7 +2093,7 @@ function DigitalNotebook({ materiaId, ativa, onTempo, onRevisao }) {
   };
 
   const toolHint = activeTool === 'highlight'
-    ? 'Selecione um trecho de texto numa nota pra grifar'
+    ? 'Selecione o texto que quer grifar, em qualquer bloco. Ctrl+Z desfaz.'
     : activeTool === 'line' ? 'Clique e arraste no caderno pra desenhar uma linha'
     : activeTool === 'arrow' ? 'Clique e arraste no caderno pra desenhar uma seta'
     : activeTool === 'circle' ? 'Clique e arraste no caderno pra desenhar um círculo'
@@ -2361,7 +2419,6 @@ function DigitalNotebook({ materiaId, ativa, onTempo, onRevisao }) {
               onDelete={deleteNote}
               onContentInput={updateContent}
               onFocusNote={handleNoteFocus}
-              onTextMouseUp={handleTextMouseUp}
               onNameChange={updateNoteName}
             />
           )

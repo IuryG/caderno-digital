@@ -58,7 +58,7 @@ ReactDOM.createRoot(document.getElementById('app')).render(React.createElement(R
 const globalShim = join(dist, '.react-global.js');
 writeFileSync(globalShim, `
 const R = window.React;
-export const { useState, useRef, useCallback, useEffect, useContext, useMemo, createContext, createElement } = R;
+export const { useState, useRef, useCallback, useEffect, useLayoutEffect, useContext, useMemo, createContext, createElement } = R;
 export default R;
 `);
 const domShim = join(dist, '.reactdom-global.js');
