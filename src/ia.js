@@ -10,13 +10,25 @@
 import { estaNoAplicativo } from './atualizacao.js';
 
 export const MODOS = {
-  anotacoes: 'anotacoes',   // só o que está escrito no caderno
+  anotacoes: 'anotacoes',   // só o que está no caderno (blocos e PDFs escolhidos)
   internet: 'internet',     // pesquisa na web, com fonte em cada cartão
 };
 
-// Limite do que vai no pedido. Uma matéria raramente passa disso; se passar,
-// vai o começo e o pedido avisa que foi cortado.
-export const MAX_ANOTACOES = 60000;
+// Limite do que vai no pedido. Com PDFs, uma matéria passa disso fácil; aí vai
+// o começo e o pedido avisa que foi cortado. ~120 mil caracteres ≈ 35 mil
+// tokens do plano por pedido.
+export const MAX_ANOTACOES = 120000;
+
+// De onde a IA pode tirar conteúdo no modo "Do meu caderno". O aluno liga e
+// desliga cada uma no painel.
+export const FONTES = {
+  textos: 'textos',         // blocos de texto e texto solto
+  anotacoes: 'anotacoes',   // post-its ("Anotação")
+  tabelas: 'tabelas',
+  pdfs: 'pdfs',
+};
+
+const FONTE_DO_TIPO = { text: 'textos', floating: 'textos', sticky: 'anotacoes', table: 'tabelas', pdf: 'pdfs' };
 
 const ENTIDADES = { '&nbsp;': ' ', '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
 
@@ -32,12 +44,15 @@ export function htmlParaTexto(html) {
     .trim();
 }
 
-// Junta o texto de todos os blocos de uma matéria. Flashcards e PDFs ficam de
-// fora: os flashcards entram só como "perguntas que já existem" (para a IA não
-// repetir), e o PDF ainda não tem o texto extraído aqui.
-export function textoDasAnotacoes(notes) {
+const TODAS = { textos: true, anotacoes: true, tabelas: true };
+
+// Texto de cada bloco escrito à mão da matéria, das fontes ligadas. Flashcards
+// ficam de fora (entram só como "perguntas que já existem", para a IA não
+// repetir); o texto dos PDFs é extraído à parte (extrairTextoPdf em pdf.jsx).
+export function blocosDoCaderno(notes, fontes = TODAS) {
   const blocos = [];
   for (const n of notes || []) {
+    if (!fontes[FONTE_DO_TIPO[n.type]] || n.type === 'pdf') continue;
     let t = '';
     if (n.type === 'text' || n.type === 'sticky') {
       t = [n.name ? `${n.name}:` : '', htmlParaTexto(n.content)].filter(Boolean).join('\n');
@@ -52,12 +67,38 @@ export function textoDasAnotacoes(notes) {
     }
     if (t.trim()) blocos.push(t.trim());
   }
+  return blocos;
+}
+
+// Quantos blocos com conteúdo existem de cada fonte, para o painel mostrar.
+export function contarFontes(notes) {
+  const total = { textos: 0, anotacoes: 0, tabelas: 0, pdfs: 0 };
+  for (const n of notes || []) {
+    const fonte = FONTE_DO_TIPO[n.type];
+    if (!fonte) continue;
+    if (fonte === 'pdfs' || blocosDoCaderno([n]).length) total[fonte] += 1;
+  }
+  return total;
+}
+
+// O texto de um PDF entra rotulado: a IA (e quem lê o pedido) sabe de onde veio.
+export function blocoDePdf(nome, primeira, ultima, texto) {
+  const paginas = primeira === ultima ? `página ${primeira}` : `páginas ${primeira} a ${ultima}`;
+  return `[PDF: ${nome}, ${paginas}]\n${texto.trim()}`;
+}
+
+export function juntarBlocos(blocos) {
   const completo = blocos.join('\n\n---\n\n');
   return {
     texto: completo.slice(0, MAX_ANOTACOES),
     blocos: blocos.length,
     cortado: completo.length > MAX_ANOTACOES,
   };
+}
+
+// Atalho: todos os blocos escritos à mão da matéria.
+export function textoDasAnotacoes(notes, fontes = TODAS) {
+  return juntarBlocos(blocosDoCaderno(notes, fontes));
 }
 
 export function perguntasExistentes(notes) {
@@ -83,11 +124,11 @@ Regras:
 - Português do Brasil, com acentuação correta.${naoRepetir}`;
   }
 
-  return `Crie até ${quantidade} flashcards de estudo a partir das anotações do aluno abaixo.
+  return `Crie até ${quantidade} flashcards de estudo a partir do material do aluno abaixo (anotações dele e, quando houver, trechos de PDFs marcados com [PDF: ...]).
 
 Regras:
-- Use SOMENTE o que está nas anotações. Não acrescente fatos de fora, mesmo que você os conheça.
-- Se as anotações só tiverem conteúdo para menos cartões, crie menos. Nunca invente para completar.
+- Use SOMENTE o que está no material. Não acrescente fatos de fora, mesmo que você os conheça.
+- Se o material só tiver conteúdo para menos cartões, crie menos. Nunca invente para completar.
 - Frente: uma pergunta curta e direta. Verso: a resposta em 1 ou 2 frases.
 - Português do Brasil, com acentuação correta.${naoRepetir}
 

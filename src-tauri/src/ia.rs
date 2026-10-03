@@ -27,7 +27,9 @@ use std::time::{Duration, Instant};
 const PROMPT_DE_SISTEMA: &str = "Você gera flashcards de estudo para um estudante brasileiro, em português do Brasil, \
 com acentuação correta. Responda apenas no formato pedido.";
 
-const LIMITE_PEDIDO: usize = 200_000;
+// ~120 mil caracteres de conteúdo (src/ia.js MAX_ANOTACOES) com acento ocupam
+// mais bytes que caracteres; sobra folga para as instruções.
+const LIMITE_PEDIDO: usize = 600_000;
 
 const ESQUEMA_ANOTACOES: &str = r#"{"type":"object","properties":{"cartoes":{"type":"array","items":{"type":"object","properties":{"frente":{"type":"string"},"verso":{"type":"string"}},"required":["frente","verso"]}}},"required":["cartoes"]}"#;
 const ESQUEMA_INTERNET: &str = r#"{"type":"object","properties":{"cartoes":{"type":"array","items":{"type":"object","properties":{"frente":{"type":"string"},"verso":{"type":"string"},"fonte":{"type":"string"}},"required":["frente","verso","fonte"]}}},"required":["cartoes"]}"#;

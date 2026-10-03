@@ -17,6 +17,7 @@ export const VENDOR = join(here, '..', 'vendor');
 
 export const REACT_VERSION = '18.3.1';
 export const PDFJS_VERSION = '6.3.289';
+export const PDFLIB_VERSION = '1.17.1';
 
 const CDN = 'https://cdnjs.cloudflare.com/ajax/libs';
 
@@ -25,6 +26,8 @@ export const PACOTES = [
   { arquivo: 'react-dom.production.min.js', url: `${CDN}/react-dom/${REACT_VERSION}/umd/react-dom.production.min.js`, minimo: 100000 },
   { arquivo: 'pdf.min.mjs', url: `${CDN}/pdf.js/${PDFJS_VERSION}/pdf.min.mjs`, minimo: 300000 },
   { arquivo: 'pdf.worker.min.mjs', url: `${CDN}/pdf.js/${PDFJS_VERSION}/pdf.worker.min.mjs`, minimo: 900000 },
+  // escreve as anotações dentro do PDF salvo (o pdf.js só lê)
+  { arquivo: 'pdf-lib.esm.min.js', url: `${CDN}/pdf-lib/${PDFLIB_VERSION}/pdf-lib.esm.min.js`, minimo: 400000 },
 ];
 
 export function faltando() {

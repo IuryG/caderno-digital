@@ -155,7 +155,8 @@ próximos e atrasados dentro do app.
 Arraste um PDF para dentro do canvas de uma matéria, ou use o botão **PDF** da
 barra: ele vira um cartão. Clicar em **Abrir** dá o leitor em tela cheia, com
 páginas, zoom, busca, as ferramentas de anotação — destacar, sublinhar, comentar
-e desenhar — e **Salvar**, que abre o "Salvar como" do Windows.
+e desenhar — e **Salvar**, que abre o "Salvar como" do Windows. Se o PDF tem
+anotações, o Salvar pergunta antes: **Com minhas anotações** ou **Original**.
 
 No app instalado, o arrastar só funciona porque `dragDropEnabled` está desligado
 em `tauri.conf.json`: ligado (o padrão), o Tauri captura o arquivo solto antes de
@@ -200,13 +201,34 @@ Duas decisões que vieram de olhar a tela funcionando:
 - **O zoom inicial cabe na largura.** Abrir um PDF já com barra de rolagem
   horizontal é o primeiro atrito que faz alguém fechar o leitor.
 
+### Salvar com as anotações
+
+"Com minhas anotações" grava uma cópia — `nome (anotado).pdf` — com tudo dentro
+do arquivo, via `pdf-lib` ([`src/pdf-salvar.js`](src/pdf-salvar.js)):
+
+- **destaque, sublinhado e desenho** viram desenho na própria página, então
+  aparecem em qualquer leitor de PDF, no celular e impressos. O destaque usa
+  mistura *multiply*: o texto embaixo continua preto, como num marca-texto.
+- **comentário** vira nota de comentário do PDF (o ícone que abre o texto ao
+  clicar), em vez de texto impresso por cima da página.
+
+As frações da página viram coordenadas do PDF pelo próprio pdf.js
+(`viewport.convertToPdfPoint`), que já sabe lidar com página girada e com margem
+de corte. Conferido no app: o arquivo salvo, reaberto, tem o destaque na mesma
+cor e no mesmo lugar da tela, e o comentário com o texto certo.
+
+PDF protegido contra edição não aceita a gravação: o app avisa e o "Original"
+continua funcionando. A `pdf-lib` (~510 KB) fica em `vendor/` e só é carregada
+na hora de salvar.
+
 ### Limites atuais
 
 - **Grifo é por retângulo arrastado**, não por seleção de texto. Funciona também
   em PDF escaneado (que não tem camada de texto), que é metade do material de
   estudo — mas não acompanha a linha do texto automaticamente.
-- **Salvar grava o PDF original**, sem as anotações embutidas. Queimar as
-  anotações no arquivo exige outra biblioteca (`pdf-lib`).
+- **No arquivo salvo, grifo e desenho fazem parte da página.** Em outro leitor dá
+  para ver e imprimir, mas não para apagar um por um (o comentário, sim). Para
+  editar, edite no caderno e salve de novo.
 - A busca ignora acento e caixa: quem procura "fotossintese" acha "Fotossíntese".
 
 ## Desempenho: instrumentação e dashboard
@@ -264,11 +286,30 @@ então a tela não dança a cada render.
 
 Botão **IA** na barra do canvas de uma matéria. Dois modos:
 
-- **Das minhas anotações** — usa só o texto dos blocos da matéria (texto,
-  anotação, tabela, texto solto). O pedido proíbe acrescentar fatos de fora, e o
-  texto do aluno vai cercado como dado, não como instrução.
+- **Do meu caderno** — usa só o conteúdo da matéria. O aluno escolhe as fontes:
+  **Textos** (blocos de texto e texto solto), **Anotações** (post-its),
+  **Tabelas** e **PDFs**. Cada fonte mostra quantos blocos tem e fica apagada se
+  estiver vazia. O pedido proíbe acrescentar fatos de fora, e o material vai
+  cercado como dado, não como instrução.
 - **Da internet** — a IA pesquisa e cada cartão vem com o link da página de onde
   a informação saiu.
+
+### Flashcards a partir de PDF
+
+Com **PDFs** ligado, cada PDF da matéria aparece com uma caixa (usar ou não) e
+um intervalo de páginas — gerar de um capítulo, não da apostila inteira. O texto
+é extraído na hora pelo pdf.js (`extrairTextoPdf` em [`src/pdf.jsx`](src/pdf.jsx)),
+página a página, com o progresso no botão, e entra no pedido rotulado
+(`[PDF: apostila.pdf, páginas 2 a 5]`).
+
+- **PDF escaneado** (só imagem) não tem texto: fica de fora com um aviso dizendo
+  isso, em vez de a IA receber nada e inventar.
+- O pedido tem teto de ~120 mil caracteres (~35 mil tokens do plano). Passou
+  disso, vai o começo e o painel avisa para escolher menos páginas.
+
+Conferido no app: com só as páginas 2 a 5 de uma apostila, os 5 cartões saíram
+dessas páginas; e, interceptando o pedido antes da IA, cada combinação de fontes
+mandou exatamente os blocos escolhidos.
 
 Os cartões aparecem primeiro numa revisão: o aluno desmarca os ruins e só então
 eles entram no caderno, marcados como **IA** (com o link da fonte, quando
@@ -318,17 +359,20 @@ os detalhes no console e avisa na tela que nada saiu dali.
 src/App.jsx         app (auth, sync, reporte de bug, telas, canvas)
 src/planner.jsx     planner de estudos (calendário e rotina)
 src/planner-datas.js contas de data do planner (puras, testadas)
-src/pdf.jsx         cartão e leitor de PDF (pdf.js sob demanda, via CDN)
+src/pdf.jsx         cartão e leitor de PDF (pdf.js sob demanda), texto do PDF para a IA
 src/pdf-anotacoes.js geometria das anotações (pura, testada)
+src/pdf-salvar.js   grava as anotações dentro do PDF salvo (pdf-lib)
+src/ia.js           pedido e validação dos flashcards de IA (puras, testadas)
+src/painel-ia.jsx   painel "Gerar flashcards com IA" (fontes, páginas, revisão)
 src/arquivos.js     bytes dos PDFs no IndexedDB
 src/dashboard.jsx   dashboard de desempenho (gráficos em SVG inline)
 src/metricas.js     agregações do dashboard (puras, testadas)
 src/icons.js        ícones inline (substituem lucide-react)
 supabase/           schema.sql (sync) e bug_reports.sql
 scripts/            build.mjs, vendor.mjs (baixa as libs), serve.mjs
-vendor/             React e pdf.js versionados — o app abre offline
+vendor/             React, pdf.js e pdf-lib versionados — o app abre offline
 src-tauri/          esqueleto do aplicativo de janela (Tauri)
-test/               sincronização, anexos, datas, métricas, anotações de PDF
+test/               sincronização, anexos, datas, métricas, anotações de PDF, IA, PDF salvo
 ```
 
 ## Distribuição
@@ -349,8 +393,8 @@ fora da allowlist, e login e sincronização falam com `supabase.co`.
 ## Próximos passos
 
 1. **IA para o público** — trocar o Claude Code local por um fornecedor que sirva a todos (ver pesquisa na memória: Groq). Busca semântica nas anotações.
-2. Salvar o PDF com as anotações embutidas. (Sincronizar PDFs pela nuvem: só ao abrir ao público.)
-3. Certificado de assinatura de código, para o Windows parar de avisar na instalação.
+2. Certificado de assinatura de código, para o Windows parar de avisar na instalação.
+3. Sincronizar PDFs pela nuvem — só ao abrir ao público (plano em "PDF no caderno").
 
 ### Dois limites do plano grátis a resolver antes de ter alunos
 

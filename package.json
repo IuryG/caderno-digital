@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Caderno digital para estudantes — cadernos, matérias e canvas infinito.",
   "scripts": {
-    "test": "node test/build.mjs && node --test test/sync.test.mjs test/bug-report.test.mjs test/planner-datas.test.mjs test/metricas.test.mjs test/pdf-anotacoes.test.mjs test/ia.test.mjs",
+    "test": "node test/build.mjs && node --test test/sync.test.mjs test/bug-report.test.mjs test/planner-datas.test.mjs test/metricas.test.mjs test/pdf-anotacoes.test.mjs test/ia.test.mjs test/pdf-salvar.test.mjs",
     "build": "node scripts/build.mjs",
     "dev": "node scripts/build.mjs --dev",
     "serve": "node scripts/serve.mjs",
@@ -20,7 +20,8 @@
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.12.1",
-    "esbuild": "^0.25.0"
+    "esbuild": "^0.25.0",
+    "pdf-lib": "^1.17.1"
   },
   "dependencies": {
     "@tauri-apps/api": "~2.12",

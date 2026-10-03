@@ -128,7 +128,7 @@ writeFileSync(join(dist, 'index.html'), html);
 // O pdf.js fica ao lado do index.html em vez de embutido: são 1,7 MB que só
 // interessam a quem abre um PDF, e como módulo ES ele precisa de um arquivo
 // próprio pra ser importado sob demanda.
-for (const nome of ['pdf.min.mjs', 'pdf.worker.min.mjs']) {
+for (const nome of ['pdf.min.mjs', 'pdf.worker.min.mjs', 'pdf-lib.esm.min.js']) {
   copyFileSync(join(VENDOR, nome), join(dist, nome));
 }
 
@@ -136,4 +136,4 @@ for (const f of [tmp, entry, globalShim, domShim]) rmSync(f, { force: true });
 
 const kb = (html.length / 1024).toFixed(1);
 console.log(`dist/index.html  ${kb} kb  (v${VERSAO})${devNoAuth ? '  [modo dev: sem login, sem nuvem]' : ''}`);
-console.log('dist/pdf.min.mjs + pdf.worker.min.mjs  1,7 mb  (carregados só ao abrir um PDF)');
+console.log('dist/pdf.js + pdf-lib  2,2 mb  (carregados só ao abrir ou salvar um PDF)');

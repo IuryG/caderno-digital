@@ -123,3 +123,15 @@ test('busca vazia não devolve o documento inteiro', () => {
   assert.deepEqual(acharNasPaginas(paginas, ''), []);
   assert.deepEqual(acharNasPaginas(paginas, '   '), []);
 });
+
+import { textoDaPagina } from '../src/pdf-anotacoes.js';
+
+test('textoDaPagina junta os itens do pdf.js respeitando as quebras do PDF', () => {
+  const itens = [
+    { str: 'A célula', hasEOL: false }, { str: 'é a unidade', hasEOL: true },
+    { str: '  da vida.  ', hasEOL: true }, { str: '', hasEOL: true }, { str: '', hasEOL: true },
+    { str: 'Fim', hasEOL: false },
+  ];
+  assert.equal(textoDaPagina(itens), 'A célula é a unidade\nda vida.\n\nFim');
+  assert.equal(textoDaPagina([]), '', 'página escaneada (sem texto) volta vazia');
+});

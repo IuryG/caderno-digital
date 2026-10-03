@@ -12,9 +12,10 @@ import {
 } from './icons.js';
 import { lerArquivo, formatarTamanho } from './arquivos.js';
 import { estaNoAplicativo } from './atualizacao.js';
+import { operacoesDeDesenho, gravarAnotacoes, carregarPdfLib, nomeAnotado } from './pdf-salvar.js';
 import {
   CORES_ANOTACAO, retanguloDeArrasto, paraPixels, sublinhadoDe, arrastoValido,
-  normalizarTraco, tracoParaPath, anotacoesDaPagina, acharNasPaginas,
+  normalizarTraco, tracoParaPath, anotacoesDaPagina, acharNasPaginas, textoDaPagina,
 } from './pdf-anotacoes.js';
 
 // O pdf.js vem da pasta do próprio app, não de CDN: como programa instalado,
@@ -45,6 +46,31 @@ export async function abrirDocumento(blob) {
   const pdfjs = await carregarPdfjs();
   const bytes = new Uint8Array(await blob.arrayBuffer());
   return pdfjs.getDocument({ data: bytes }).promise;
+}
+
+// Texto de um intervalo de páginas, para a IA gerar flashcards do PDF. PDF
+// escaneado (só imagem) não tem camada de texto: as páginas voltam vazias e
+// `comTexto` diz quantas tinham algo.
+export async function extrairTextoPdf({ arquivoId, de = 1, ate, aoProgresso }) {
+  const arquivo = await lerArquivo(arquivoId);
+  if (!arquivo) throw new Error('o arquivo não está neste computador');
+  const documento = await abrirDocumento(arquivo);
+  try {
+    const ultima = Math.max(1, Math.min(documento.numPages, ate || documento.numPages));
+    const primeira = Math.max(1, Math.min(de || 1, ultima));
+    const partes = [];
+    let comTexto = 0;
+    for (let n = primeira; n <= ultima; n++) {
+      if (aoProgresso) aoProgresso(n - primeira + 1, ultima - primeira + 1);
+      const conteudo = await (await documento.getPage(n)).getTextContent();
+      const texto = textoDaPagina(conteudo.items);
+      if (texto) { comTexto += 1; partes.push(texto); }
+    }
+    return { texto: partes.join('\n\n'), primeira, ultima, comTexto, total: documento.numPages };
+  } finally {
+    // no pdf.js 6 quem libera o worker é a tarefa de carregamento, não o documento
+    documento.loadingTask.destroy().catch(() => {});
+  }
 }
 
 const novaAnotacaoId = () => `an-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
@@ -293,34 +319,62 @@ export function PdfViewer({ note, onFechar, onAnotacoes }) {
   }, [doc, termo]);
 
   const [avisoExportar, setAvisoExportar] = useState(null);
+  const [menuSalvar, setMenuSalvar] = useState(false);
+  const [salvando, setSalvando] = useState(false);
 
-  // Dentro do app, o "baixar" do navegador é ignorado: o PDF vai para o Rust
-  // como bytes crus e o Windows abre a janela "Salvar como".
-  const exportar = async () => {
-    if (!blob) return;
-    if (estaNoAplicativo()) {
-      try {
-        const { invoke } = await import('@tauri-apps/api/core');
-        const bytes = new Uint8Array(await blob.arrayBuffer());
-        const salvo = await invoke('salvar_pdf', bytes, {
-          headers: { 'x-nome': encodeURIComponent(note.nome || 'documento.pdf') },
-        });
-        if (salvo) setAvisoExportar(`Salvo em ${salvo}`);
-      } catch (err) {
-        setAvisoExportar(`Não deu para salvar: ${typeof err === 'string' ? err : (err && err.message) || 'erro'}`);
-      }
-      setTimeout(() => setAvisoExportar(null), 6000);
-      return;
-    }
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = note.nome || 'documento.pdf';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  const avisar = (texto) => {
+    setAvisoExportar(texto);
+    setTimeout(() => setAvisoExportar(null), 7000);
   };
+
+  // Com anotações: cada ponto (em fração da página) vira coordenada do PDF pelo
+  // próprio pdf.js, que conhece giro e margem de corte de cada página; a
+  // pdf-lib desenha. Sem anotações: o arquivo original, intacto.
+  const salvar = async (comAnotacoes) => {
+    setMenuSalvar(false);
+    if (!blob || salvando) return;
+    setSalvando(true);
+    try {
+      let bytes = new Uint8Array(await blob.arrayBuffer());
+      let nome = note.nome || 'documento.pdf';
+
+      if (comAnotacoes) {
+        setAvisoExportar('Gravando as anotações no PDF...');
+        const viewports = {};
+        for (const pg of new Set(anotacoes.map((a) => a.pagina))) {
+          if (pg >= 1 && pg <= doc.numPages) viewports[pg] = (await doc.getPage(pg)).getViewport({ scale: 1 });
+        }
+        const paraPdf = (pg, fx, fy) => {
+          const vp = viewports[pg];
+          return vp.convertToPdfPoint(fx * vp.width, fy * vp.height);
+        };
+        const ops = operacoesDeDesenho(anotacoes.filter((a) => viewports[a.pagina]), paraPdf);
+        bytes = await gravarAnotacoes(bytes, ops, await carregarPdfLib());
+        nome = nomeAnotado(nome);
+      }
+
+      if (estaNoAplicativo()) {
+        // Dentro do app, o "baixar" do navegador é ignorado: os bytes vão crus
+        // para o Rust e o Windows abre a janela "Salvar como".
+        const { invoke } = await import('@tauri-apps/api/core');
+        const salvo = await invoke('salvar_pdf', bytes, { headers: { 'x-nome': encodeURIComponent(nome) } });
+        if (salvo) avisar(`Salvo em ${salvo}`); else setAvisoExportar(null);
+      } else {
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+        const a = document.createElement('a');
+        a.href = url; a.download = nome;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+        setAvisoExportar(null);
+      }
+    } catch (err) {
+      avisar(`Não deu para salvar: ${typeof err === 'string' ? err : (err && err.message) || 'erro'}`);
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const aoClicarSalvar = () => (anotacoes.length > 0 ? setMenuSalvar((v) => !v) : salvar(false));
 
   const daPagina = useMemo(() => anotacoesDaPagina(anotacoes, pagina), [anotacoes, pagina]);
   const { largura, altura } = tamanhoPagina;
@@ -388,9 +442,32 @@ export function PdfViewer({ note, onFechar, onAnotacoes }) {
         <button onClick={() => setBuscaAberta((v) => !v)} style={botaoBarra(buscaAberta)} title="Pesquisar no PDF">
           <Search size={14} />
         </button>
-        <button onClick={exportar} style={botaoBarra(false)} title="Salvar o PDF original no computador">
-          <Download size={14} />
-        </button>
+        <div style={{ position: 'relative' }}>
+          <button onClick={aoClicarSalvar} style={botaoBarra(menuSalvar)} title="Salvar o PDF no computador">
+            <Download size={14} />
+          </button>
+          {menuSalvar && (
+            <div style={{
+              position: 'absolute', top: 'calc(100% + 6px)', right: 0, zIndex: 20, width: 230,
+              background: PAINEL, border: `1px solid ${fraco(0.16)}`, borderRadius: 10, padding: 5,
+              boxShadow: '0 12px 30px rgba(0,0,0,0.5)',
+            }}>
+              {[
+                [true, 'Com minhas anotações', `${anotacoes.length} ${anotacoes.length === 1 ? 'anotação gravada' : 'anotações gravadas'} no arquivo`],
+                [false, 'Original', 'Sem nenhuma anotação'],
+              ].map(([com, titulo, sub]) => (
+                <button
+                  key={titulo}
+                  onClick={() => salvar(com)}
+                  style={{ display: 'block', width: '100%', textAlign: 'left', background: 'none', border: 'none', borderRadius: 7, padding: '8px 10px', cursor: 'pointer' }}
+                >
+                  <div style={{ color: TEXTO, fontSize: 12.5 }}>{titulo}</div>
+                  <div style={{ color: fraco(0.4), fontSize: 11, marginTop: 2 }}>{sub}</div>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <button onClick={onFechar} style={botaoBarra(false)} title="Fechar"><X size={15} /></button>
       </div>
 

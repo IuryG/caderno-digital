@@ -103,3 +103,15 @@ export function acharNasPaginas(paginas, termo) {
   }
   return achados;
 }
+
+// Texto de uma página a partir dos itens do pdf.js (getTextContent). Respeita
+// as quebras de linha que o próprio PDF marca e junta o resto com espaço.
+export function textoDaPagina(itens) {
+  return (itens || [])
+    .map((i) => (i.str || '') + (i.hasEOL ? '\n' : ' '))
+    .join('')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
