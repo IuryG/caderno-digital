@@ -1,6 +1,6 @@
 {
   "name": "caderno-digital",
-  "version": "0.3.4",
+  "version": "0.3.5",
   "private": true,
   "type": "module",
   "description": "Caderno digital para estudantes — cadernos, matérias e canvas infinito.",

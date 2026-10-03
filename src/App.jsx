@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect, useLayoutEffect, useContext, useMemo } from 'react';
-import { FileText, StickyNote, LayoutGrid, Highlighter, Slash, ArrowUpRight, Circle, X, Pin, Maximize, Bold, Italic, Minus, Search, RotateCw, Star, Layers, Brain, ArrowLeft, ChevronLeft, ChevronRight, Plus, Square, Triangle, Type, Trash2, Settings2, LogOut, Cloud, CloudOff, Check, History, Bug, Calendar, Sparkles, ExternalLink } from './icons.js';
+import { FileText, StickyNote, LayoutGrid, Highlighter, Slash, ArrowUpRight, Circle, X, Pin, Maximize, Bold, Italic, Minus, Search, RotateCw, Star, Layers, Brain, ArrowLeft, ChevronLeft, ChevronRight, Plus, Square, Triangle, Type, Trash2, Settings2, LogOut, Cloud, CloudOff, Check, History, Bug, Calendar, Sparkles, ExternalLink, FileUp } from './icons.js';
 import { PlannerScreen } from './planner.jsx';
 import { DashboardScreen } from './dashboard.jsx';
 import { PdfCard, PdfViewer, abrirDocumento } from './pdf.jsx';
@@ -1716,6 +1716,18 @@ function DigitalNotebook({ materiaId, materiaNome, ativa, onTempo, onRevisao }) 
     arquivos.forEach((file, i) => importarPdf(file, centro.x + i * 24, centro.y + i * 24));
   };
 
+  // Botão "PDF": abre a janela do Windows para escolher o arquivo. Arrastar
+  // não é óbvio para todo mundo — este caminho funciona sempre.
+  const inputPdfRef = useRef(null);
+  const aoEscolherPdfs = (e) => {
+    const arquivos = Array.from(e.target.files || []);
+    e.target.value = '';   // permite escolher o mesmo arquivo de novo depois
+    if (!arquivos.length || !outerRef.current) return;
+    const rect = outerRef.current.getBoundingClientRect();
+    const centro = screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    arquivos.forEach((file, i) => importarPdf(file, centro.x - 105 + i * 24, centro.y - 80 + i * 24));
+  };
+
   // Cartões aprovados no painel da IA viram flashcards comuns — entram no modo
   // Revisar como qualquer outro —, mas guardam de onde vieram (modo e fonte),
   // para o cartão mostrar que foi gerado por IA e permitir conferir a fonte.
@@ -2203,6 +2215,17 @@ function DigitalNotebook({ materiaId, materiaNome, ativa, onTempo, onRevisao }) 
         <button className="caderno-btn" onClick={() => setPainelIA(true)} title="Gerar flashcards com IA" style={toolBtnStyle(painelIA)}>
           <Sparkles size={15} /><span>IA</span>
         </button>
+        <button className="caderno-btn" onClick={() => inputPdfRef.current && inputPdfRef.current.click()} title="Importar PDF (ou arraste o arquivo para o caderno)" style={toolBtnStyle(false)}>
+          <FileUp size={15} /><span>PDF</span>
+        </button>
+        <input
+          ref={inputPdfRef}
+          type="file"
+          accept="application/pdf,.pdf"
+          multiple
+          onChange={aoEscolherPdfs}
+          style={{ display: 'none' }}
+        />
 
         <div style={{ width: 1, height: 22, background: 'rgba(232,227,216,0.12)', margin: '0 2px' }} />
 

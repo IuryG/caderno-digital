@@ -11,6 +11,7 @@ import {
   MessageSquare, Trash2, Plus, FileText,
 } from './icons.js';
 import { lerArquivo, formatarTamanho } from './arquivos.js';
+import { estaNoAplicativo } from './atualizacao.js';
 import {
   CORES_ANOTACAO, retanguloDeArrasto, paraPixels, sublinhadoDe, arrastoValido,
   normalizarTraco, tracoParaPath, anotacoesDaPagina, acharNasPaginas,
@@ -291,8 +292,26 @@ export function PdfViewer({ note, onFechar, onAnotacoes }) {
     }
   }, [doc, termo]);
 
-  const exportar = () => {
+  const [avisoExportar, setAvisoExportar] = useState(null);
+
+  // Dentro do app, o "baixar" do navegador é ignorado: o PDF vai para o Rust
+  // como bytes crus e o Windows abre a janela "Salvar como".
+  const exportar = async () => {
     if (!blob) return;
+    if (estaNoAplicativo()) {
+      try {
+        const { invoke } = await import('@tauri-apps/api/core');
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        const salvo = await invoke('salvar_pdf', bytes, {
+          headers: { 'x-nome': encodeURIComponent(note.nome || 'documento.pdf') },
+        });
+        if (salvo) setAvisoExportar(`Salvo em ${salvo}`);
+      } catch (err) {
+        setAvisoExportar(`Não deu para salvar: ${typeof err === 'string' ? err : (err && err.message) || 'erro'}`);
+      }
+      setTimeout(() => setAvisoExportar(null), 6000);
+      return;
+    }
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -369,7 +388,7 @@ export function PdfViewer({ note, onFechar, onAnotacoes }) {
         <button onClick={() => setBuscaAberta((v) => !v)} style={botaoBarra(buscaAberta)} title="Pesquisar no PDF">
           <Search size={14} />
         </button>
-        <button onClick={exportar} style={botaoBarra(false)} title="Baixar o PDF original">
+        <button onClick={exportar} style={botaoBarra(false)} title="Salvar o PDF original no computador">
           <Download size={14} />
         </button>
         <button onClick={onFechar} style={botaoBarra(false)} title="Fechar"><X size={15} /></button>
@@ -381,7 +400,7 @@ export function PdfViewer({ note, onFechar, onAnotacoes }) {
         fontSize: 11.5, padding: '5px 14px', minHeight: 22, boxSizing: 'border-box',
         borderBottom: `1px solid ${fraco(0.06)}`,
       }}>
-        {dica.dica}
+        {avisoExportar || dica.dica}
       </div>
 
       <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
