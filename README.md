@@ -152,9 +152,16 @@ próximos e atrasados dentro do app.
 
 ## PDF no caderno
 
-Arraste um PDF para dentro do canvas de uma matéria: ele vira um cartão. Clicar
-em **Abrir** dá o leitor em tela cheia, com páginas, zoom, busca, exportação e
-as ferramentas de anotação — destacar, sublinhar, comentar e desenhar.
+Arraste um PDF para dentro do canvas de uma matéria, ou use o botão **PDF** da
+barra: ele vira um cartão. Clicar em **Abrir** dá o leitor em tela cheia, com
+páginas, zoom, busca, as ferramentas de anotação — destacar, sublinhar, comentar
+e desenhar — e **Salvar**, que abre o "Salvar como" do Windows.
+
+No app instalado, o arrastar só funciona porque `dragDropEnabled` está desligado
+em `tauri.conf.json`: ligado (o padrão), o Tauri captura o arquivo solto antes de
+ele chegar à página, e soltar um PDF não fazia nada. E o "Salvar" passa pelo
+comando `salvar_pdf` (`src-tauri/src/arquivos.rs`), porque o `<a download>` do
+navegador é ignorado dentro do app.
 
 ### Onde cada coisa fica
 
@@ -164,10 +171,14 @@ as ferramentas de anotação — destacar, sublinhar, comentar e desenhar.
 | Anotações, posição, nome | Na nota do canvas | **Sim** |
 
 O `localStorage` não serve pros bytes: só aceita string e estoura em poucos MB.
-Como as anotações viajam e o arquivo não, abrir o mesmo caderno em outro
-dispositivo mostra o cartão com a contagem de anotações, e o leitor avisa que o
-arquivo não está ali. Subir os bytes para o Supabase é um passo à parte, ainda
-não feito.
+
+**Os PDFs ficam só neste PC, por decisão** (outubro/2026): enquanto o app for de
+uso pessoal, não há sincronização de PDF pela nuvem. Para quando for lançar, o
+plano levantado foi: área privada no Supabase Storage com pasta por aluno, envio
+em segundo plano com fila (mesma regra da sincronização), download sob demanda
+no outro dispositivo e lixeira de 30 dias (para o histórico continuar podendo
+restaurar cartões de PDF). Limites do plano grátis, conferidos na documentação:
+**50 MB por arquivo** e 1 GB no total.
 
 Tirar o cartão do caderno apaga os bytes junto, senão o IndexedDB acumula
 arquivos que nada mais referencia.
@@ -194,7 +205,7 @@ Duas decisões que vieram de olhar a tela funcionando:
 - **Grifo é por retângulo arrastado**, não por seleção de texto. Funciona também
   em PDF escaneado (que não tem camada de texto), que é metade do material de
   estudo — mas não acompanha a linha do texto automaticamente.
-- **Exportar baixa o PDF original**, sem as anotações embutidas. Queimar as
+- **Salvar grava o PDF original**, sem as anotações embutidas. Queimar as
   anotações no arquivo exige outra biblioteca (`pdf-lib`).
 - A busca ignora acento e caixa: quem procura "fotossintese" acha "Fotossíntese".
 
@@ -338,7 +349,7 @@ fora da allowlist, e login e sincronização falam com `supabase.co`.
 ## Próximos passos
 
 1. **IA para o público** — trocar o Claude Code local por um fornecedor que sirva a todos (ver pesquisa na memória: Groq). Busca semântica nas anotações.
-2. Sincronizar os bytes dos PDFs; exportar PDF com as anotações embutidas.
+2. Salvar o PDF com as anotações embutidas. (Sincronizar PDFs pela nuvem: só ao abrir ao público.)
 3. Certificado de assinatura de código, para o Windows parar de avisar na instalação.
 
 ### Dois limites do plano grátis a resolver antes de ter alunos
