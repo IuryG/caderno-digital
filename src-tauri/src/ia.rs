@@ -33,8 +33,10 @@ cadernos dele, em português do Brasil, com acentuação correta. Responda apena
 // mais bytes que caracteres; sobra folga para as instruções.
 const LIMITE_PEDIDO: usize = 600_000;
 
+// `claude auth login`, e não só `claude`: o `claude` abre uma conversa (que
+// fica no histórico), e o Iury não quer conversas novas por causa do app.
 const SEM_LOGIN: &str = "O Claude Code deste computador saiu da sua conta (o login venceu). Abra o Terminal, \
-digite claude, entre na conta de novo e depois tente outra vez aqui.";
+digite claude auth login, entre na conta e depois tente outra vez aqui.";
 
 fn e_falta_de_login(texto: &str) -> bool {
     let t = texto.to_lowercase();

@@ -231,8 +231,10 @@ levaria minutos). Mesmo isolamento da IA dos flashcards: comando
 `perguntar_caderno` em [`ia.rs`](src-tauri/src/ia.rs), sem ferramentas.
 
 Se o login do Claude Code vencer, o app diz isso em português e como resolver
-(abrir o Terminal, `claude`, entrar de novo) — em vez da mensagem crua em inglês
-"OAuth session expired", que foi o que apareceu no teste de 19/10/2026.
+(no Terminal, `claude auth login`) — em vez da mensagem crua em inglês "OAuth
+session expired", que foi o que apareceu no teste de 19/10/2026. É `claude auth
+login` e não só `claude` porque este último abre uma conversa, que fica no
+histórico (e, em 19/10, ainda puxou a configuração do "auto mode").
 
 ## PDF no caderno
 
