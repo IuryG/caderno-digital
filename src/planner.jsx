@@ -4,7 +4,9 @@
 // que já existem valem aqui de graça — nada de camada nova de persistência.
 
 import React, { useState, useEffect, useMemo } from 'react';
-import { Calendar, Clock, Plus, X, Check, Trash2, ChevronLeft, ChevronRight, Flag } from './icons.js';
+import { Calendar, Clock, Plus, X, Check, Trash2, ChevronLeft, ChevronRight, Flag, Sino } from './icons.js';
+import { calcularAvisos, configDe } from './avisos.js';
+import { PainelAvisos } from './painel-avisos.jsx';
 import {
   DIAS_SEMANA, MESES, hojeISO, gradeDoMes, mesAnterior, mesSeguinte,
   proximos, atrasados, itensDoDia, rotuloPrazo, rotuloData, diaDaSemana, diasEntre,
@@ -314,11 +316,12 @@ function Rotina({ blocos, materias, onAdicionar, onRemover }) {
 
 // --- tela --------------------------------------------------------------------
 
-export function PlannerScreen({ store, cadernos, onBack }) {
+export function PlannerScreen({ store, cadernos, onBack, onDados }) {
   const [aba, setAba] = useState('calendario');
-  const [dados, setDados] = useState({ itens: [], rotina: [] });
+  const [dados, setDados] = useState({ itens: [], rotina: [], avisos: null });
   const [carregado, setCarregado] = useState(false);
   const [editando, setEditando] = useState(null);
+  const [painelAvisos, setPainelAvisos] = useState(false);
   const [hoje] = useState(hojeISO);
   const [ref, setRef] = useState(() => {
     const d = new Date();
@@ -335,6 +338,7 @@ export function PlannerScreen({ store, cadernos, onBack }) {
           setDados({
             itens: Array.isArray(salvo.itens) ? salvo.itens : [],
             rotina: Array.isArray(salvo.rotina) ? salvo.rotina : [],
+            avisos: salvo.avisos || null,
           });
         }
       } catch (err) {
@@ -348,9 +352,14 @@ export function PlannerScreen({ store, cadernos, onBack }) {
 
   useEffect(() => {
     if (!carregado) return;
+    // os avisos (no App) refazem a agenda com o planner novo
+    if (onDados) onDados(dados);
     const t = setTimeout(() => { store.save(PLANNER_KEY, dados); }, 600);
     return () => clearTimeout(t);
-  }, [dados, carregado, store]);
+  }, [dados, carregado, store, onDados]);
+
+  const configAvisos = useMemo(() => configDe(dados), [dados]);
+  const proximosAvisos = useMemo(() => (painelAvisos ? calcularAvisos(dados, new Date(), configAvisos) : []), [painelAvisos, dados, configAvisos]);
 
   const materias = useMemo(() => {
     const lista = [];
@@ -437,7 +446,27 @@ export function PlannerScreen({ store, cadernos, onBack }) {
         </h1>
         {abaBtn('calendario', 'Calendário', Calendar)}
         {abaBtn('rotina', 'Rotina semanal', Clock)}
+        <button
+          onClick={() => setPainelAvisos(true)}
+          title="Avisos pelo Windows: resumo do dia, antes das provas e nos horários da rotina"
+          style={{
+            display: 'flex', alignItems: 'center', gap: 6, marginLeft: 6,
+            background: 'transparent', color: configAvisos.ativo ? '#d9a55c' : fraco(0.45),
+            border: `1px solid ${fraco(0.14)}`, borderRadius: 9, padding: '7px 14px', cursor: 'pointer', fontSize: 13,
+          }}
+        >
+          <Sino size={14} /> Avisos{configAvisos.ativo ? '' : ' (desligados)'}
+        </button>
       </div>
+
+      {painelAvisos && (
+        <PainelAvisos
+          config={configAvisos}
+          proximos={proximosAvisos}
+          onMudar={(nova) => setDados((d) => ({ ...d, avisos: nova }))}
+          onFechar={() => setPainelAvisos(false)}
+        />
+      )}
 
       {aba === 'rotina' ? (
         <Rotina

@@ -21,7 +21,7 @@ const AMBAR = '#d9a55c';
 const fraco = (a) => `rgba(232,227,216,${a})`;
 const QUANTIDADES = [5, 10, 15];
 
-const ROTULO_FONTE = { textos: 'Textos', anotacoes: 'Anotações', tabelas: 'Tabelas', pdfs: 'PDFs' };
+const ROTULO_FONTE = { textos: 'Textos', anotacoes: 'Anotações', tabelas: 'Tabelas', linhas: 'Linhas do tempo', pdfs: 'PDFs' };
 
 const campo = {
   width: '100%', boxSizing: 'border-box',
@@ -68,7 +68,7 @@ export function PainelIA({ notes, materiaNome, onAdicionar, onFechar }) {
   const pdfs = useMemo(() => (notes || []).filter((n) => n.type === 'pdf'), [notes]);
   const [fontes, setFontes] = useState(() => ({
     textos: contagem.textos > 0, anotacoes: contagem.anotacoes > 0,
-    tabelas: contagem.tabelas > 0, pdfs: contagem.pdfs > 0,
+    tabelas: contagem.tabelas > 0, linhas: contagem.linhas > 0, pdfs: contagem.pdfs > 0,
   }));
   // por PDF: usar ou não, e de qual a qual página. Só guarda o que o aluno
   // mexeu; o resto é o padrão — assim um PDF que termina de importar com o
@@ -89,7 +89,7 @@ export function PainelIA({ notes, materiaNome, onAdicionar, onFechar }) {
   }, [estado]);
 
   const pdfsEscolhidos = fontes.pdfs ? pdfs.filter((p) => escolhaDe(p).usar) : [];
-  const algumaFonte = ['textos', 'anotacoes', 'tabelas'].some((f) => fontes[f] && contagem[f] > 0) || pdfsEscolhidos.length > 0;
+  const algumaFonte = ['textos', 'anotacoes', 'tabelas', 'linhas'].some((f) => fontes[f] && contagem[f] > 0) || pdfsEscolhidos.length > 0;
   const podeGerar = disponivel && !ocupado && (modo === MODOS.internet ? assunto.trim().length > 1 : algumaFonte);
 
   const mudarPdf = (p, campoNome, valor) => setEscolhaPdf((e) => ({ ...e, [p.id]: { ...escolhaDe(p), ...e[p.id], [campoNome]: valor } }));

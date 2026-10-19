@@ -1,7 +1,8 @@
 # Caderno digital
 
-Cadernos → matérias → canvas infinito. Notas, sticky notes, tabelas, flashcards
-com repetição espaçada, formas e grifo.
+Cadernos → matérias → canvas infinito. Notas, sticky notes, tabelas, linhas do
+tempo, flashcards com repetição espaçada, formas e grifo. Busca em todos os
+cadernos (com pergunta à IA) e avisos do planner pelo Windows.
 
 ## Rodar
 
@@ -37,7 +38,7 @@ há JWT, então tudo fica no `localStorage` deste navegador. O `npm start` norma
 sempre sai com a autenticação ligada; o bypass só existe se for pedido.
 
 ```bash
-npm test           # sincronização, anexos, datas, métricas, anotações de PDF
+npm test           # sincronização, anexos, datas, métricas, PDF, IA, linha do tempo, busca, avisos
 ```
 
 ### Sem internet
@@ -144,11 +145,94 @@ função `deISO`, que constrói no fuso local, e **nada no planner chama
 `new Date(string)` diretamente.** Os testes cobrem isso, mais horário de verão
 (dias de 23 e 25 horas) e ano bissexto.
 
-### O que ainda não tem
+### Avisos pelo Windows
 
-Lembrete como **notificação do sistema** (aparecer com o app fechado) exige
-service worker e permissão do navegador. Hoje os lembretes são a lista de
-próximos e atrasados dentro do app.
+Botão **Avisos** no planner. Três tipos, cada um liga e desliga:
+
+- **Resumo do dia**, num horário escolhido (8h por padrão): o que tem hoje,
+  provas e trabalhos de amanhã e quantos estão atrasados. Dia sem nada disso não
+  tem aviso.
+- **Antes de compromissos com hora** (30 min por padrão; 10 min a 2 horas).
+- **No começo de cada horário da rotina semanal.**
+
+O painel mostra os próximos avisos e tem **Testar aviso**.
+
+Como funciona: a página calcula os avisos dos próximos dois dias
+([`src/avisos.js`](src/avisos.js), testado) e manda a lista ao app; um relógio
+no Rust ([`avisos.rs`](src-tauri/src/avisos.rs)) dispara cada um na hora. Fica
+no Rust porque a página para de contar o tempo direito com a janela escondida.
+A lista é refeita a cada mudança no planner e a cada 15 min (virada do dia).
+Aviso com mais de 10 min de atraso (computador dormindo) é descartado — "daqui a
+30 min" chegando depois da prova só confunde.
+
+O Windows só mostra aviso de programa aberto, então, com os avisos ligados,
+**fechar a janela só a esconde**: o caderno fica ao lado do relógio (clique abre;
+botão direito → Sair fecha de vez). Na primeira vez, um aviso explica isso. Dá
+para desligar ("Avisar com a janela fechada") e para ligar **Abrir com o
+Windows**, que inicia o caderno já escondido (`--minimizado`). Abrir o caderno de
+novo traz de volta o que está rodando, em vez de abrir um segundo.
+
+Conferido no app de verdade, lendo o histórico de notificações do Windows: o
+"Testar aviso" e o "Daqui a 30 min" chegaram; o X escondeu sem fechar; a segunda
+abertura não criou outro processo; o início minimizado carrega a página sem
+mostrar a janela. Os avisos saem com o nome do app porque o atalho que o
+instalador cria carrega a identidade `br.cadernodigital.caderno`.
+
+## Linha do tempo
+
+Botão **Linha do tempo** na barra do canvas.
+
+- **Passe o mouse na linha**: aparece um "+" no ponto. **Clique** e uma anotação
+  nasce presa ali (título/data + texto, que aceita grifo). Anotações que se
+  esbarrariam empilham em níveis, sem sobrepor, e cada nova nasce do lado oposto
+  ao da vizinha.
+- A **bolinha** de cada anotação arrasta ao longo da linha. A barrinha que aparece
+  ao passar o mouse na anotação troca a cor dela, passa para o outro lado da
+  linha ou apaga.
+- Com a linha selecionada: **cor da linha inteira**, ou **Pintar trecho** —
+  arrastar sobre a linha pinta só aquele pedaço; a **borracha** tira a pintura.
+  Cada trecho pintado ganha um nome (o período, ex. "Brasil Colônia") logo abaixo
+  da linha, e as anotações dentro dele assumem a cor dele.
+- Título, começo e fim (ex. 1500 e 1889) editáveis; a alça na ponta direita
+  estica ou encolhe a linha.
+
+Tudo ao longo da linha é guardado em **fração do comprimento** (como as
+anotações do PDF): esticar não desloca nada. Pintar por cima corta o que havia
+embaixo — trechos nunca se sobrepõem — e repintar um período inteiro mantém o
+nome dele ([`linha-do-tempo.js`](src/linha-do-tempo.js), testado).
+
+Duas decisões que vieram de testar com o mouse: o `y` da nota é a altura da
+**linha**, não do topo do bloco — senão a primeira anotação acima empurrava a
+linha para baixo, para longe do mouse de quem estava anotando; e, com o pincel
+ligado, as bolinhas deixam o arrasto passar — começar a pintar em cima de uma
+delas movia a anotação em vez de pintar.
+
+As linhas do tempo entram na busca e são uma fonte própria nos flashcards de IA
+("Linhas do tempo"), com os marcos em ordem e o período de cada um.
+
+## Buscar em todos os cadernos
+
+Botão **Buscar** na tela inicial, **Ctrl+K** em qualquer tela, ou "Buscar em
+todos os cadernos" na lupa do canvas (leva junto o que já foi digitado).
+
+- **Por palavra, na hora e sem IA**: o bloco precisa ter todas as palavras, sem
+  ligar para acento e maiúscula. Palavras de ligação e de pergunta ("onde",
+  "anotei", "sobre"...) são ignoradas, então "onde anotei sobre mitocôndria?" já
+  acha.
+- **Perguntar à IA** (Enter): a pergunta vai com o texto de todos os blocos, cada
+  um com um código; a IA responde só com o que está nos cadernos e devolve os
+  códigos de onde tirou. O app confere cada código antes de mostrar — código
+  inventado não vira link.
+- Clicar num resultado abre a matéria e leva o canvas até o bloco, destacado.
+
+Entram textos, anotações, tabelas, flashcards, linhas do tempo e o nome e os
+comentários dos PDFs (o texto de dentro dos PDFs não: extrair todos a cada busca
+levaria minutos). Mesmo isolamento da IA dos flashcards: comando
+`perguntar_caderno` em [`ia.rs`](src-tauri/src/ia.rs), sem ferramentas.
+
+Se o login do Claude Code vencer, o app diz isso em português e como resolver
+(abrir o Terminal, `claude`, entrar de novo) — em vez da mensagem crua em inglês
+"OAuth session expired", que foi o que apareceu no teste de 19/10/2026.
 
 ## PDF no caderno
 
@@ -364,6 +448,13 @@ src/pdf-anotacoes.js geometria das anotações (pura, testada)
 src/pdf-salvar.js   grava as anotações dentro do PDF salvo (pdf-lib)
 src/ia.js           pedido e validação dos flashcards de IA (puras, testadas)
 src/painel-ia.jsx   painel "Gerar flashcards com IA" (fontes, páginas, revisão)
+src/linha-do-tempo.js(x) linha do tempo: lógica (testada) e componente
+src/busca.js        busca em todos os cadernos e pergunta à IA (testada)
+src/painel-busca.jsx painel "Buscar" (Ctrl+K)
+src/avisos.js       quando o planner avisa e com que texto (testado)
+src/painel-avisos.jsx configuração dos avisos; avisos-app.js é a ponte com o Rust
+src/editavel.jsx    bloco editável que devolve à tela o que foi salvo
+src-tauri/src/      main.rs, ia.rs (IA), arquivos.rs (salvar PDF), avisos.rs (avisos e ícone do relógio)
 src/arquivos.js     bytes dos PDFs no IndexedDB
 src/dashboard.jsx   dashboard de desempenho (gráficos em SVG inline)
 src/metricas.js     agregações do dashboard (puras, testadas)
@@ -372,7 +463,7 @@ supabase/           schema.sql (sync) e bug_reports.sql
 scripts/            build.mjs, vendor.mjs (baixa as libs), serve.mjs
 vendor/             React, pdf.js e pdf-lib versionados — o app abre offline
 src-tauri/          esqueleto do aplicativo de janela (Tauri)
-test/               sincronização, anexos, datas, métricas, anotações de PDF, IA, PDF salvo
+test/               sincronização, anexos, datas, métricas, PDF, IA, linha do tempo, busca, avisos
 ```
 
 ## Distribuição
@@ -392,9 +483,10 @@ fora da allowlist, e login e sincronização falam com `supabase.co`.
 
 ## Próximos passos
 
-1. **IA para o público** — trocar o Claude Code local por um fornecedor que sirva a todos (ver pesquisa na memória: Groq). Busca semântica nas anotações.
+1. **IA para o público** — trocar o Claude Code local por um fornecedor que sirva a todos (ver pesquisa na memória: Groq). Vale para os flashcards e para a pergunta da busca.
 2. Certificado de assinatura de código, para o Windows parar de avisar na instalação.
 3. Sincronizar PDFs pela nuvem — só ao abrir ao público (plano em "PDF no caderno").
+4. Possíveis: ler PDF escaneado (OCR) para a IA; grifar selecionando o texto no PDF; linha do tempo na vertical.
 
 ### Dois limites do plano grátis a resolver antes de ter alunos
 

@@ -8,7 +8,8 @@ edition = "2021"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+# tray-icon: o ícone ao lado do relógio, que mantém os avisos com a janela fechada
+tauri = { version = "2", features = ["tray-icon"] }
 # o generate_context!() embute a configuração dos plugins como JSON e
 # referencia estes dois crates diretamente
 serde = { version = "1", features = ["derive"] }
@@ -19,6 +20,11 @@ tauri-plugin-process = "2"
 tauri-plugin-opener = "2"
 # janela "Salvar como" do Windows ao exportar um PDF
 tauri-plugin-dialog = "2"
+# avisos do planner: notificação do Windows, abrir com o Windows (minimizado) e
+# uma instância só (abrir de novo traz de volta a que está ao lado do relógio)
+tauri-plugin-notification = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-single-instance = "2"
 
 [profile.release]
 opt-level = "s"

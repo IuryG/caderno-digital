@@ -143,6 +143,22 @@ digitar uma. Trocar por uma chave com senha custa nada **agora**, enquanto só a
 sua máquina tem o app; depois do lançamento, trocar a chave significa os mesmos
 problemas de perdê-la.
 
+## Fechar não fecha (desde a 0.4.0)
+
+Com os avisos do planner ligados (o padrão), o X esconde a janela e o caderno
+continua ao lado do relógio — o Windows só mostra aviso de programa aberto. Três
+consequências para a distribuição:
+
+- **Uma instância só** (`tauri-plugin-single-instance`): abrir o caderno de novo
+  traz de volta a janela escondida, em vez de abrir um segundo processo.
+- A janela nasce **escondida** no `tauri.conf.json` e o `setup` a mostra — menos
+  com `--minimizado`, que é como o **Abrir com o Windows**
+  (`tauri-plugin-autostart`, chave `Run` do usuário) inicia o caderno.
+- Os avisos saem com o nome do app porque o atalho do Menu Iniciar, criado pelo
+  instalador, carrega a identidade `br.cadernodigital.caderno` (conferido no
+  atalho instalado). Rodando de `target\release`, o plugin usa a identidade do
+  PowerShell — é assim que os testes aparecem.
+
 ## Duas regras para depois do primeiro lançamento
 
 **Toda versão lê o que a anterior gravou.** O app já faz isso num caso

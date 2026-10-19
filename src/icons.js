@@ -146,3 +146,24 @@ export function FileUp({ size, style }) { return React.createElement(Icon, { siz
     React.createElement("path", { d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" }),
     React.createElement("polyline", { points: "9 14 12 11 15 14" }),
     React.createElement("line", { x1: "12", y1: "11", x2: "12", y2: "18" })); }
+// linha do tempo: a linha com dois marcos e uma haste
+export function LinhaTempo({ size, style }) { return React.createElement(Icon, { size: size, style: style },
+    React.createElement("line", { x1: "2", y1: "14", x2: "22", y2: "14" }),
+    React.createElement("circle", { cx: "7", cy: "14", r: "2" }),
+    React.createElement("circle", { cx: "16", cy: "14", r: "2" }),
+    React.createElement("line", { x1: "16", y1: "12", x2: "16", y2: "6" }),
+    React.createElement("line", { x1: "13", y1: "6", x2: "19", y2: "6" })); }
+export function Pincel({ size, style }) { return React.createElement(Icon, { size: size, style: style },
+    React.createElement("path", { d: "M18.4 3.6a2 2 0 0 1 2.8 2.8L12 15.6 9.2 12.8z" }),
+    React.createElement("path", { d: "M8.5 13.5c-2 0-3.5 1.5-3.5 3.5 0 1.2-.8 2.2-2 2.5 1 .9 2.4 1.5 4 1.5 2.8 0 4.5-1.9 4.5-4.5z" })); }
+export function Borracha({ size, style }) { return React.createElement(Icon, { size: size, style: style },
+    React.createElement("path", { d: "M7 21l-4-4a2 2 0 0 1 0-2.8L13.2 4a2 2 0 0 1 2.8 0l5 5a2 2 0 0 1 0 2.8L12 21z" }),
+    React.createElement("line", { x1: "8.5", y1: "9", x2: "16", y2: "16.5" }),
+    React.createElement("line", { x1: "7", y1: "21", x2: "21", y2: "21" })); }
+export function Inverter({ size, style }) { return React.createElement(Icon, { size: size, style: style },
+    React.createElement("polyline", { points: "8 7 12 3 16 7" }),
+    React.createElement("polyline", { points: "8 17 12 21 16 17" }),
+    React.createElement("line", { x1: "12", y1: "3", x2: "12", y2: "21" })); }
+export function Sino({ size, style }) { return React.createElement(Icon, { size: size, style: style },
+    React.createElement("path", { d: "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" }),
+    React.createElement("path", { d: "M10.3 21a1.9 1.9 0 0 0 3.4 0" })); }

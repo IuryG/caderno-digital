@@ -8,6 +8,7 @@
 // resposta) é independente de quem gera.
 
 import { estaNoAplicativo } from './atualizacao.js';
+import { textoDaLinhaDoTempo } from './linha-do-tempo.js';
 
 export const MODOS = {
   anotacoes: 'anotacoes',   // só o que está no caderno (blocos e PDFs escolhidos)
@@ -25,10 +26,11 @@ export const FONTES = {
   textos: 'textos',         // blocos de texto e texto solto
   anotacoes: 'anotacoes',   // post-its ("Anotação")
   tabelas: 'tabelas',
+  linhas: 'linhas',         // linhas do tempo
   pdfs: 'pdfs',
 };
 
-const FONTE_DO_TIPO = { text: 'textos', floating: 'textos', sticky: 'anotacoes', table: 'tabelas', pdf: 'pdfs' };
+const FONTE_DO_TIPO = { text: 'textos', floating: 'textos', sticky: 'anotacoes', table: 'tabelas', timeline: 'linhas', pdf: 'pdfs' };
 
 const ENTIDADES = { '&nbsp;': ' ', '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
 
@@ -44,7 +46,7 @@ export function htmlParaTexto(html) {
     .trim();
 }
 
-const TODAS = { textos: true, anotacoes: true, tabelas: true };
+const TODAS = { textos: true, anotacoes: true, tabelas: true, linhas: true };
 
 // Texto de cada bloco escrito à mão da matéria, das fontes ligadas. Flashcards
 // ficam de fora (entram só como "perguntas que já existem", para a IA não
@@ -64,6 +66,8 @@ export function blocosDoCaderno(notes, fontes = TODAS) {
         .map((r) => (n.colIds || []).map((c) => (celulas[`${r}-${c}`] || '').trim()).join(' | '))
         .filter((linha) => linha.replace(/[\s|]/g, ''))
         .join('\n');
+    } else if (n.type === 'timeline') {
+      t = textoDaLinhaDoTempo(n, htmlParaTexto);
     }
     if (t.trim()) blocos.push(t.trim());
   }
@@ -72,7 +76,7 @@ export function blocosDoCaderno(notes, fontes = TODAS) {
 
 // Quantos blocos com conteúdo existem de cada fonte, para o painel mostrar.
 export function contarFontes(notes) {
-  const total = { textos: 0, anotacoes: 0, tabelas: 0, pdfs: 0 };
+  const total = { textos: 0, anotacoes: 0, tabelas: 0, linhas: 0, pdfs: 0 };
   for (const n of notes || []) {
     const fonte = FONTE_DO_TIPO[n.type];
     if (!fonte) continue;

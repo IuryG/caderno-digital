@@ -26,13 +26,33 @@ use std::time::{Duration, Instant};
 
 const PROMPT_DE_SISTEMA: &str = "Você gera flashcards de estudo para um estudante brasileiro, em português do Brasil, \
 com acentuação correta. Responda apenas no formato pedido.";
+const PROMPT_DA_BUSCA: &str = "Você ajuda um estudante brasileiro a encontrar e entender o que ele mesmo anotou nos \
+cadernos dele, em português do Brasil, com acentuação correta. Responda apenas no formato pedido.";
 
 // ~120 mil caracteres de conteúdo (src/ia.js MAX_ANOTACOES) com acento ocupam
 // mais bytes que caracteres; sobra folga para as instruções.
 const LIMITE_PEDIDO: usize = 600_000;
 
+const SEM_LOGIN: &str = "O Claude Code deste computador saiu da sua conta (o login venceu). Abra o Terminal, \
+digite claude, entre na conta de novo e depois tente outra vez aqui.";
+
+fn e_falta_de_login(texto: &str) -> bool {
+    let t = texto.to_lowercase();
+    ["login", "log in", "authenticat", "oauth", "api key", "unauthorized", "401"].iter().any(|p| t.contains(p))
+}
+
 const ESQUEMA_ANOTACOES: &str = r#"{"type":"object","properties":{"cartoes":{"type":"array","items":{"type":"object","properties":{"frente":{"type":"string"},"verso":{"type":"string"}},"required":["frente","verso"]}}},"required":["cartoes"]}"#;
 const ESQUEMA_INTERNET: &str = r#"{"type":"object","properties":{"cartoes":{"type":"array","items":{"type":"object","properties":{"frente":{"type":"string"},"verso":{"type":"string"},"fonte":{"type":"string"}},"required":["frente","verso","fonte"]}}},"required":["cartoes"]}"#;
+const ESQUEMA_BUSCA: &str = r#"{"type":"object","properties":{"resposta":{"type":"string"},"blocos":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"motivo":{"type":"string"}},"required":["id","motivo"]}}},"required":["resposta","blocos"]}"#;
+
+// O que muda de um pedido para outro. Quais ferramentas cada um libera é
+// decidido aqui, nunca pela página.
+struct Tarefa {
+    ferramentas: &'static str,
+    esquema: &'static str,
+    sistema: &'static str,
+    prazo: Duration,
+}
 
 fn achar_claude() -> Option<PathBuf> {
     // onde o instalador oficial põe o executável
@@ -53,20 +73,31 @@ fn achar_claude() -> Option<PathBuf> {
 
 #[tauri::command]
 pub async fn gerar_flashcards(pedido: String, modo: String) -> Result<String, String> {
-    tauri::async_runtime::spawn_blocking(move || executar(pedido, modo))
+    let tarefa = match modo.as_str() {
+        "anotacoes" => Tarefa { ferramentas: "", esquema: ESQUEMA_ANOTACOES, sistema: PROMPT_DE_SISTEMA, prazo: Duration::from_secs(120) },
+        "internet" => Tarefa { ferramentas: "WebSearch,WebFetch", esquema: ESQUEMA_INTERNET, sistema: PROMPT_DE_SISTEMA, prazo: Duration::from_secs(240) },
+        _ => return Err("Modo desconhecido.".into()),
+    };
+    tauri::async_runtime::spawn_blocking(move || executar(pedido, tarefa))
         .await
         .map_err(|e| format!("Falha interna ao chamar a IA: {e}"))?
 }
 
-fn executar(pedido: String, modo: String) -> Result<String, String> {
+// "Onde foi que eu anotei sobre X?" — só lê o texto dos cadernos que a
+// página mandou; sem ferramenta nenhuma, como os flashcards das anotações.
+#[tauri::command]
+pub async fn perguntar_caderno(pedido: String) -> Result<String, String> {
+    let tarefa = Tarefa { ferramentas: "", esquema: ESQUEMA_BUSCA, sistema: PROMPT_DA_BUSCA, prazo: Duration::from_secs(120) };
+    tauri::async_runtime::spawn_blocking(move || executar(pedido, tarefa))
+        .await
+        .map_err(|e| format!("Falha interna ao chamar a IA: {e}"))?
+}
+
+fn executar(pedido: String, tarefa: Tarefa) -> Result<String, String> {
     if pedido.trim().is_empty() || pedido.len() > LIMITE_PEDIDO {
         return Err("Pedido vazio ou grande demais.".into());
     }
-    let (ferramentas, esquema, prazo) = match modo.as_str() {
-        "anotacoes" => ("", ESQUEMA_ANOTACOES, Duration::from_secs(120)),
-        "internet" => ("WebSearch,WebFetch", ESQUEMA_INTERNET, Duration::from_secs(240)),
-        _ => return Err("Modo desconhecido.".into()),
-    };
+    let Tarefa { ferramentas, esquema, sistema, prazo } = tarefa;
 
     let claude = achar_claude().ok_or(
         "Não achei o Claude Code neste computador. A IA do caderno usa o Claude Code instalado e logado na sua conta.",
@@ -83,7 +114,7 @@ fn executar(pedido: String, modo: String) -> Result<String, String> {
         .args(["--strict-mcp-config", "--mcp-config", r#"{"mcpServers":{}}"#])
         .args(["--setting-sources", "", "--disable-slash-commands"])
         .args(["--model", "sonnet"])
-        .args(["--system-prompt", PROMPT_DE_SISTEMA])
+        .args(["--system-prompt", sistema])
         .args(["--json-schema", esquema]);
     if !ferramentas.is_empty() {
         cmd.args(["--allowedTools", ferramentas]);
@@ -125,7 +156,7 @@ fn executar(pedido: String, modo: String) -> Result<String, String> {
             Ok(Some(_)) => break,
             Ok(None) if inicio.elapsed() > prazo => {
                 let _ = filho.kill();
-                return Err("A IA demorou demais e o pedido foi cancelado. Tente de novo, talvez com menos cartões.".into());
+                return Err("A IA demorou demais e o pedido foi cancelado. Tente de novo.".into());
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(200)),
             Err(e) => return Err(format!("Falha esperando a IA: {e}")),
@@ -136,9 +167,8 @@ fn executar(pedido: String, modo: String) -> Result<String, String> {
     let erro = leitor_erro.join().unwrap_or_default();
 
     let json: serde_json::Value = serde_json::from_str(texto.trim()).map_err(|_| {
-        let detalhe = format!("{erro}{texto}").to_lowercase();
-        if detalhe.contains("login") || detalhe.contains("auth") || detalhe.contains("api key") {
-            "O Claude Code não está logado neste computador. Abra o Claude Code uma vez e entre na sua conta.".to_string()
+        if e_falta_de_login(&format!("{erro}{texto}")) {
+            SEM_LOGIN.to_string()
         } else {
             "A IA não respondeu como esperado. Tente de novo.".to_string()
         }
@@ -146,6 +176,11 @@ fn executar(pedido: String, modo: String) -> Result<String, String> {
 
     if json.get("is_error").and_then(|v| v.as_bool()).unwrap_or(false) {
         let msg = json.get("result").and_then(|v| v.as_str()).unwrap_or("erro desconhecido");
+        // visto em 19/10/2026: "Failed to authenticate: OAuth session expired
+        // and could not be refreshed" — sem tradução, ninguém sabe o que fazer
+        if e_falta_de_login(msg) {
+            return Err(SEM_LOGIN.into());
+        }
         let baixo = msg.to_lowercase();
         if baixo.contains("limit") || baixo.contains("quota") || baixo.contains("usage") {
             return Err("O limite de uso do seu plano do Claude acabou por agora. Tente mais tarde.".into());
@@ -155,6 +190,7 @@ fn executar(pedido: String, modo: String) -> Result<String, String> {
 
     json.get("result")
         .and_then(|v| v.as_str())
+        .filter(|s| !s.trim().is_empty())
         .map(str::to_string)
-        .ok_or_else(|| "A IA não devolveu cartões.".into())
+        .ok_or_else(|| "A IA não devolveu resposta.".into())
 }

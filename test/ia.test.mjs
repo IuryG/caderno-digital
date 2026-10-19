@@ -129,7 +129,24 @@ test('blocosDoCaderno usa só as fontes ligadas', () => {
 });
 
 test('contarFontes conta só blocos com conteúdo', () => {
-  assert.deepEqual(contarFontes(MATERIA), { textos: 2, anotacoes: 1, tabelas: 1, pdfs: 1 }, 'tabela vazia não conta');
+  assert.deepEqual(contarFontes(MATERIA), { textos: 2, anotacoes: 1, tabelas: 1, linhas: 0, pdfs: 1 }, 'tabela vazia não conta');
+});
+
+test('linha do tempo é uma fonte própria, com o texto dos marcos em ordem', () => {
+  const linha = {
+    type: 'timeline', titulo: 'Revolução Francesa', inicio: '1789', fim: '1799', trechos: [],
+    marcos: [
+      { id: 'b', pos: 0.8, titulo: '1799', texto: 'Golpe do <b>18 Brumário</b>' },
+      { id: 'a', pos: 0.1, titulo: '1789', texto: 'Queda da Bastilha' },
+    ],
+  };
+  const vazia = { type: 'timeline', titulo: '', trechos: [], marcos: [] };
+  const notas = [...MATERIA, linha, vazia];
+  assert.equal(contarFontes(notas).linhas, 1, 'linha vazia não conta');
+  assert.deepEqual(blocosDoCaderno(notas, { textos: true }), ['Texto sobre mitose', 'Lembrete solto'], 'desligada, não entra');
+  assert.deepEqual(blocosDoCaderno(notas, { linhas: true }), [
+    'Linha do tempo: Revolução Francesa (1789 → 1799)\n- 1789: Queda da Bastilha\n- 1799: Golpe do 18 Brumário',
+  ]);
 });
 
 test('blocoDePdf rotula arquivo e páginas', () => {

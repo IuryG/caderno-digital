@@ -1,12 +1,18 @@
 import React, { useState, useRef, useCallback, useEffect, useLayoutEffect, useContext, useMemo } from 'react';
-import { FileText, StickyNote, LayoutGrid, Highlighter, Slash, ArrowUpRight, Circle, X, Pin, Maximize, Bold, Italic, Minus, Search, RotateCw, Star, Layers, Brain, ArrowLeft, ChevronLeft, ChevronRight, Plus, Square, Triangle, Type, Trash2, Settings2, LogOut, Cloud, CloudOff, Check, History, Bug, Calendar, Sparkles, ExternalLink, FileUp } from './icons.js';
-import { PlannerScreen } from './planner.jsx';
+import { FileText, StickyNote, LayoutGrid, Highlighter, Slash, ArrowUpRight, Circle, X, Pin, Maximize, Bold, Italic, Minus, Search, RotateCw, Star, Layers, Brain, ArrowLeft, ChevronLeft, ChevronRight, Plus, Square, Triangle, Type, Trash2, Settings2, LogOut, Cloud, CloudOff, Check, History, Bug, Calendar, Sparkles, ExternalLink, FileUp, LinhaTempo } from './icons.js';
+import { PlannerScreen, PLANNER_KEY } from './planner.jsx';
+import { calcularAvisos, configDe } from './avisos.js';
+import { enviarAvisos, configurarBandeja, avisosDisponiveis } from './avisos-app.js';
 import { DashboardScreen } from './dashboard.jsx';
 import { PdfCard, PdfViewer, abrirDocumento } from './pdf.jsx';
 import { salvarArquivo, apagarArquivo, novoArquivoId, recusarPdf } from './arquivos.js';
 import { podar, registrarTempoNoDia, registrarRevisaoNoDia, DIA_VAZIO } from './metricas.js';
 import { hojeISO } from './planner-datas.js';
 import { PainelIA } from './painel-ia.jsx';
+import { Editavel } from './editavel.jsx';
+import { PainelBusca } from './painel-busca.jsx';
+import { LinhaDoTempo, CSS_LINHA_DO_TEMPO } from './linha-do-tempo.jsx';
+import { novaLinhaDoTempo, textoDaLinhaDoTempo } from './linha-do-tempo.js';
 import { textoParaHtml, abrirLink, dominio } from './ia.js';
 import { procurarAtualizacao, instalarEReiniciar } from './atualizacao.js';
 
@@ -1281,40 +1287,6 @@ function ShapeEl({ shape, onDelete, preview }) {
   );
 }
 
-// Bloco editável que mostra o que foi salvo.
-//
-// Antes, o texto era salvo a cada tecla mas nunca devolvido à tela: ao reabrir
-// o app, todo bloco aparecia vazio, embora os dados estivessem guardados e
-// sincronizados. Aqui o conteúdo salvo entra na tela ao montar — e de novo
-// sempre que mudar por fora (restaurar do histórico, chegar de outro
-// dispositivo). Enquanto o aluno digita, a tela já é a fonte da verdade: só
-// reescrevemos quando o valor salvo difere do que está nela, senão o cursor
-// voltaria para o começo a cada tecla.
-function Editavel({ as: Tag = 'div', html, texto = false, onChange, ...resto }) {
-  const ref = useRef(null);
-
-  useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    const valor = html || '';
-    if (texto) {
-      if (el.textContent !== valor) el.textContent = valor;
-    } else if (el.innerHTML !== valor) {
-      el.innerHTML = valor;
-    }
-  }, [html, texto]);
-
-  return (
-    <Tag
-      ref={ref}
-      contentEditable
-      suppressContentEditableWarning
-      onInput={(e) => onChange(texto ? e.currentTarget.textContent : e.currentTarget.innerHTML)}
-      {...resto}
-    />
-  );
-}
-
 function NoteCard({ note, isDragging, isAttachTarget, isSearchHit, onDragStart, onDelete, onContentInput, onFocusNote, onNameChange }) {
   const isSticky = note.type === 'sticky';
   const rotation = isSticky ? (isDragging ? 0 : note.rotation) : 0;
@@ -1583,7 +1555,7 @@ function FloatingText({ note, isDragging, onDragStart, onDelete, onContentInput,
   );
 }
 
-function DigitalNotebook({ materiaId, materiaNome, ativa, onTempo, onRevisao }) {
+function DigitalNotebook({ materiaId, materiaNome, ativa, onTempo, onRevisao, foco, onBuscaGlobal }) {
   const store = useStore();
   const docKey = notebookKey(materiaId);
   const contarTempo = useCallback((segundos) => onTempo(materiaId, segundos), [onTempo, materiaId]);
@@ -1813,6 +1785,8 @@ function DigitalNotebook({ materiaId, materiaNome, ativa, onTempo, onRevisao }) 
         }]);
       } else if (type === 'floating') {
         setNotes((prev) => [...prev, { id: nextId(), type: 'floating', x, y, z: newZ }]);
+      } else if (type === 'timeline') {
+        setNotes((prev) => [...prev, novaLinhaDoTempo({ id: nextId(), x: center.x - 320, y: center.y, z: newZ })]);
       } else {
         setNotes((prev) => [...prev, { id: nextId(), type: 'text', x, y, width: 300, height: 150, z: newZ, name: '' }]);
       }
@@ -1833,6 +1807,11 @@ function DigitalNotebook({ materiaId, materiaNome, ativa, onTempo, onRevisao }) 
 
   const deleteShape = useCallback((id) => {
     setShapes((prev) => prev.filter((s) => s.id !== id));
+  }, []);
+
+  // Para blocos com estrutura própria (linha do tempo): o bloco diz como mudar.
+  const atualizarNota = useCallback((id, fn) => {
+    setNotes((prev) => prev.map((n) => (n.id === id ? fn(n) : n)));
   }, []);
 
   const updateContent = (id, html) => {
@@ -1868,6 +1847,7 @@ function DigitalNotebook({ materiaId, materiaNome, ativa, onTempo, onRevisao }) 
       if (n.type === 'text' || n.type === 'sticky') return stripHtml(n.content).toLowerCase().includes(q);
       if (n.type === 'flashcard') return stripHtml(n.front).toLowerCase().includes(q) || stripHtml(n.back).toLowerCase().includes(q);
       if (n.type === 'table') return Object.values(n.cellContent || {}).some((v) => (v || '').toLowerCase().includes(q));
+      if (n.type === 'timeline') return textoDaLinhaDoTempo(n, stripHtml).toLowerCase().includes(q);
       return false;
     }).slice(0, 8);
   })();
@@ -1875,7 +1855,7 @@ function DigitalNotebook({ materiaId, materiaNome, ativa, onTempo, onRevisao }) 
   const goToNote = (note) => {
     const rect = outerRef.current.getBoundingClientRect();
     const w = note.width || 200;
-    const h = note.height || 170;
+    const h = note.type === 'timeline' ? 0 : (note.height || 170);   // na linha do tempo, y já é a linha
     const targetX = note.x + w / 2;
     const targetY = note.y + h / 2;
     setViewport({ zoom: 1, panX: rect.width / 2 - targetX, panY: rect.height / 2 - targetY });
@@ -1884,6 +1864,14 @@ function DigitalNotebook({ materiaId, materiaNome, ativa, onTempo, onRevisao }) 
     setSearchOpen(false);
     setTimeout(() => setSearchHighlightId((cur) => (cur === note.id ? null : cur)), 2000);
   };
+
+  // Veio da busca em todos os cadernos: assim que a matéria carregar, vai até o bloco.
+  useEffect(() => {
+    if (!foco || !loaded) return;
+    const alvo = notes.find((n) => n.id === foco.noteId);
+    if (alvo) goToNote(alvo);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [foco, loaded]);
 
   const startReview = () => {
     const now = Date.now();
@@ -2191,11 +2179,15 @@ function DigitalNotebook({ materiaId, materiaNome, ativa, onTempo, onRevisao }) 
         .flip-card-face { backface-visibility: hidden; -webkit-backface-visibility: hidden; }
         .note-content-floating:empty:before { content: attr(data-placeholder); color: rgba(232,227,216,0.3); font-style: italic; }
         .floating-text-wrap:hover .floating-text-handle, .floating-text-wrap:hover .floating-text-delete { opacity: 1; }
+        ${CSS_LINHA_DO_TEMPO}
       `}</style>
 
       <div style={{
-        position: 'absolute', top: 20, left: '50%', transform: 'translateX(-50%)', zIndex: 1000,
-        display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', maxWidth: '92%', justifyContent: 'center',
+        // max-content: com left 50% o "espaço disponível" seria só meia tela, e a
+        // barra quebrava em duas linhas mesmo cabendo numa. A folga dos lados é
+        // do botão de voltar (esquerda) e do status da nuvem (direita).
+        position: 'absolute', top: 20, left: '50%', transform: 'translateX(-50%)', zIndex: 1000, width: 'max-content',
+        display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', maxWidth: 'calc(100% - 300px)', justifyContent: 'center',
         background: 'rgba(29, 32, 41, 0.9)', backdropFilter: 'blur(12px)',
         border: '1px solid rgba(232,227,216,0.1)', borderRadius: 14, padding: '7px 9px',
         boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
@@ -2211,6 +2203,9 @@ function DigitalNotebook({ materiaId, materiaNome, ativa, onTempo, onRevisao }) 
         </button>
         <button className="caderno-btn" onClick={() => addNote('flashcard')} style={toolBtnStyle(false)}>
           <Layers size={15} /><span>Flashcard</span>
+        </button>
+        <button className="caderno-btn" onClick={() => addNote('timeline')} title="Linha do tempo: passe o mouse na linha e clique para anotar" style={toolBtnStyle(false)}>
+          <LinhaTempo size={15} /><span>Linha do tempo</span>
         </button>
         <button className="caderno-btn" onClick={() => setPainelIA(true)} title="Gerar flashcards com IA" style={toolBtnStyle(painelIA)}>
           <Sparkles size={15} /><span>IA</span>
@@ -2316,10 +2311,12 @@ function DigitalNotebook({ materiaId, materiaNome, ativa, onTempo, onRevisao }) 
                 <div style={{ color: 'rgba(232,227,216,0.4)', fontSize: 12.5, padding: '6px 4px' }}>Nada encontrado</div>
               ) : (
                 searchResults.map((n) => {
-                  const label = n.type === 'table' ? 'Tabela' : n.type === 'flashcard' ? 'Flashcard' : n.type === 'sticky' ? 'Anotação' : 'Texto';
+                  const label = n.type === 'table' ? 'Tabela' : n.type === 'flashcard' ? 'Flashcard' : n.type === 'sticky' ? 'Anotação' : n.type === 'timeline' ? 'Linha do tempo' : 'Texto';
                   const snippetSource = n.type === 'flashcard'
                     ? `${stripHtml(n.front)} ${stripHtml(n.back)}`
-                    : n.type === 'table' ? Object.values(n.cellContent || {}).join(' ') : stripHtml(n.content);
+                    : n.type === 'table' ? Object.values(n.cellContent || {}).join(' ')
+                    : n.type === 'timeline' ? textoDaLinhaDoTempo(n, stripHtml).replace(/^Linha do tempo:?\s*/, '')
+                    : stripHtml(n.content);
                   return (
                     <button
                       key={n.id}
@@ -2338,6 +2335,16 @@ function DigitalNotebook({ materiaId, materiaNome, ativa, onTempo, onRevisao }) 
               )}
             </div>
           )}
+          <button
+            onClick={() => { setSearchOpen(false); onBuscaGlobal(searchQuery); }}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 6, width: '100%', marginTop: 8, padding: '7px 8px',
+              background: 'transparent', border: 'none', borderTop: '1px solid rgba(232,227,216,0.08)',
+              color: 'rgba(232,227,216,0.55)', fontSize: 12, cursor: 'pointer', textAlign: 'left',
+            }}
+          >
+            <Sparkles size={12} /> Buscar em todos os cadernos ou perguntar à IA
+          </button>
         </div>
       )}
 
@@ -2433,7 +2440,18 @@ function DigitalNotebook({ materiaId, materiaNome, ativa, onTempo, onRevisao }) 
         </svg>
 
         {notes.map((note) => (
-          note.type === 'pdf' ? (
+          note.type === 'timeline' ? (
+            <LinhaDoTempo
+              key={note.id}
+              note={note}
+              isDragging={dragState?.id === note.id}
+              isSearchHit={searchHighlightId === note.id}
+              onDragStart={handleNoteDragStart}
+              onDelete={deleteNote}
+              onFocusNote={bringToFront}
+              onAtualizar={atualizarNota}
+            />
+          ) : note.type === 'pdf' ? (
             <PdfCard
               key={note.id}
               note={note}
@@ -2646,7 +2664,7 @@ function AddCover({ label }) {
   );
 }
 
-function HomeScreen({ cadernos, onOpen, onCreate, onDelete, onLogout, onOpenPlanner, onOpenDashboard }) {
+function HomeScreen({ cadernos, onOpen, onCreate, onDelete, onLogout, onOpenPlanner, onOpenDashboard, onOpenBusca }) {
   const [index, setIndex] = useState(cadernos.length > 0 ? cadernos.length - 1 : 0);
   const [dragX, setDragX] = useState(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -2761,6 +2779,19 @@ function HomeScreen({ cadernos, onOpen, onCreate, onDelete, onLogout, onOpenPlan
           }}
         >
           <Star size={14} /> Desempenho
+        </button>
+        <button
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={onOpenBusca}
+          title="Buscar em todos os cadernos, ou perguntar à IA (Ctrl+K)"
+          style={{
+            display: 'flex', alignItems: 'center', gap: 6,
+            background: 'rgba(29,32,41,0.85)', color: 'rgba(232,227,216,0.6)',
+            border: '1px solid rgba(232,227,216,0.12)', borderRadius: 10, padding: '8px 14px',
+            cursor: 'pointer', fontSize: 12.5,
+          }}
+        >
+          <Search size={14} /> Buscar
         </button>
       </div>
 
@@ -3033,6 +3064,47 @@ function App({ onLogout, email }) {
   const [activeMateriaId, setActiveMateriaId] = useState(null);
   const [openedMateriaIds, setOpenedMateriaIds] = useState([]);
   const [dataLoaded, setDataLoaded] = useState(false);
+  const [busca, setBusca] = useState(null);   // null = fechada; { consulta } = aberta
+  const [foco, setFoco] = useState(null);     // { materiaId, noteId, t }: levar o canvas até um bloco
+
+  // Ctrl+K abre a busca de qualquer tela.
+  useEffect(() => {
+    const atalho = (e) => {
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault();
+        setBusca((b) => b || { consulta: '' });
+      }
+    };
+    window.addEventListener('keydown', atalho);
+    return () => window.removeEventListener('keydown', atalho);
+  }, []);
+
+  // Avisos do planner: valem com o planner fechado (e com a janela escondida
+  // ao lado do relógio). O planner é lido ao abrir o app e, depois, chega
+  // pela tela do planner a cada mudança. A lista é refeita a cada 15 min
+  // (virada do dia) e mandada ao app, que dispara na hora certa.
+  const [planner, setPlanner] = useState(null);
+  useEffect(() => {
+    let cancelado = false;
+    store.load(PLANNER_KEY)
+      .then((d) => { if (!cancelado) setPlanner((atual) => atual || d || { itens: [], rotina: [] }); })
+      .catch(() => {});
+    return () => { cancelado = true; };
+  }, [store]);
+  useEffect(() => {
+    if (!planner || !avisosDisponiveis()) return undefined;
+    const config = configDe(planner);
+    const mandar = () => { enviarAvisos(calcularAvisos(planner, new Date(), config)).catch(() => {}); };
+    mandar();
+    configurarBandeja(config.ativo && config.bandeja).catch(() => {});
+    const id = setInterval(mandar, 15 * 60 * 1000);
+    return () => clearInterval(id);
+  }, [planner]);
+
+  const carregarNotas = useCallback(async (materiaId) => {
+    const dados = await store.load(notebookKey(materiaId));
+    return (dados && Array.isArray(dados.notes)) ? dados.notes : [];
+  }, [store]);
 
   useEffect(() => {
     let cancelled = false;
@@ -3104,6 +3176,15 @@ function App({ onLogout, email }) {
 
   const activeCaderno = cadernos.find((c) => c.id === activeCadernoId);
 
+  // Resultado da busca: abre a matéria e leva o canvas até o bloco.
+  const irParaNota = (materiaId, noteId) => {
+    const caderno = cadernos.find((c) => (c.materias || []).some((m) => m.id === materiaId));
+    if (caderno) setActiveCadernoId(caderno.id);
+    openMateria(materiaId);
+    setFoco({ materiaId, noteId, t: Date.now() });
+    setBusca(null);
+  };
+
   return (
     <div style={{ position: 'relative', width: '100%', height: '100vh', overflow: 'hidden' }}>
       <div style={{ display: view === 'home' ? 'block' : 'none', position: 'absolute', inset: 0 }}>
@@ -3115,11 +3196,12 @@ function App({ onLogout, email }) {
           onLogout={onLogout}
           onOpenPlanner={() => setView('planner')}
           onOpenDashboard={() => setView('dashboard')}
+          onOpenBusca={() => setBusca({ consulta: '' })}
         />
       </div>
 
       {view === 'planner' && (
-        <PlannerScreen store={store} cadernos={cadernos} onBack={() => setView('home')} />
+        <PlannerScreen store={store} cadernos={cadernos} onBack={() => setView('home')} onDados={setPlanner} />
       )}
 
       {view === 'dashboard' && (
@@ -3144,9 +3226,21 @@ function App({ onLogout, email }) {
             ativa={view === 'canvas' && activeMateriaId === mid}
             onTempo={registrarTempo}
             onRevisao={registrarRevisao}
+            foco={foco && foco.materiaId === mid ? foco : null}
+            onBuscaGlobal={(consulta) => setBusca({ consulta })}
           />
         </div>
       ))}
+
+      {busca && (
+        <PainelBusca
+          cadernos={cadernos}
+          carregarNotas={carregarNotas}
+          consultaInicial={busca.consulta}
+          onIr={irParaNota}
+          onFechar={() => setBusca(null)}
+        />
+      )}
 
       {view === 'canvas' && (
         <button
