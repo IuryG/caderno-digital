@@ -1679,9 +1679,28 @@ function DigitalNotebook({ materiaId, materiaNome, ativa, onTempo, onRevisao, fo
     }
   };
 
-  const aoSoltarArquivos = (e) => {
+  // O aviso "Solte o PDF aqui" só vale para arquivo vindo de fora. Arrastar
+  // texto dentro do caderno (às vezes sem querer, ao selecionar uma palavra)
+  // também dispara os eventos de arrastar, e o aviso ficava preso na tela:
+  // nada garante um "dragleave" no fim. Por isso: só arquivo conta, e o aviso
+  // some sozinho 300 ms depois do último "dragover" (que o navegador repete
+  // sem parar enquanto o arquivo está sobre a janela).
+  const fimDoArrasto = useRef(null);
+  const temArquivo = (e) => Array.from((e.dataTransfer && e.dataTransfer.types) || []).includes('Files');
+  const aoArrastarPorCima = (e) => {
+    if (!temArquivo(e)) return;
     e.preventDefault();
+    setArrastandoArquivo(true);
+    clearTimeout(fimDoArrasto.current);
+    fimDoArrasto.current = setTimeout(() => setArrastandoArquivo(false), 300);
+  };
+  useEffect(() => () => clearTimeout(fimDoArrasto.current), []);
+
+  const aoSoltarArquivos = (e) => {
+    clearTimeout(fimDoArrasto.current);
     setArrastandoArquivo(false);
+    if (!temArquivo(e)) return;   // texto solto num bloco: o navegador cuida
+    e.preventDefault();
     const arquivos = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
     if (!arquivos.length) return;
     const centro = screenToWorld(e.clientX, e.clientY);
@@ -2151,7 +2170,7 @@ function DigitalNotebook({ materiaId, materiaNome, ativa, onTempo, onRevisao, fo
     <div
       ref={outerRef}
       onMouseDown={handleWorldMouseDown}
-      onDragOver={(e) => { e.preventDefault(); setArrastandoArquivo(true); }}
+      onDragOver={aoArrastarPorCima}
       onDragLeave={(e) => { if (e.currentTarget === e.target) setArrastandoArquivo(false); }}
       onDrop={aoSoltarArquivos}
       style={{
