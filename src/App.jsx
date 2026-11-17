@@ -2188,9 +2188,10 @@ function DigitalNotebook({ materiaId, materiaNome, ativa, onTempo, onRevisao, fo
       <div style={{
         // max-content: com left 50% o "espaço disponível" seria só meia tela, e a
         // barra quebrava em duas linhas mesmo cabendo numa. A folga dos lados é
-        // do botão de voltar (esquerda) e do status da nuvem (direita).
-        position: 'absolute', top: 20, left: '50%', transform: 'translateX(-50%)', zIndex: 1000, width: 'max-content',
-        display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', maxWidth: 'calc(100% - 300px)', justifyContent: 'center',
+        // a largura do botão de voltar (medida por ele, ver BotaoVoltar), igual
+        // dos dois lados porque a barra é centrada.
+        position: 'absolute', top: 20, left: '50%', transform: 'translateX(-50%)', zIndex: 1000, width: 'max-content', boxSizing: 'border-box',
+        display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', maxWidth: 'calc(100% - 2 * var(--folga-voltar, 150px))', justifyContent: 'center',
         background: 'rgba(29, 32, 41, 0.9)', backdropFilter: 'blur(12px)',
         border: '1px solid rgba(232,227,216,0.1)', borderRadius: 14, padding: '7px 9px',
         boxShadow: '0 8px 24px rgba(0,0,0,0.4)',
@@ -3058,6 +3059,45 @@ function MateriasScreen({ caderno, onOpen, onCreate, onBack, onDelete }) {
   );
 }
 
+// Voltar do canvas para as matérias, com o nome da matéria. Nome longo
+// encurta com "…" (o inteiro aparece ao passar o mouse), e o botão publica a
+// largura dele em --folga-voltar: a barra de ferramentas do canvas, centrada,
+// guarda essa folga dos dois lados para nunca passar por baixo dele.
+function BotaoVoltar({ nome, onClick }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    const raiz = document.documentElement;
+    if (!el) return undefined;
+    const medir = () => {
+      const r = el.getBoundingClientRect();
+      if (r.width) raiz.style.setProperty('--folga-voltar', `${Math.max(150, Math.ceil(r.right + 12))}px`);
+    };
+    medir();
+    const obs = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(medir) : null;
+    if (obs) obs.observe(el);
+    return () => { if (obs) obs.disconnect(); raiz.style.removeProperty('--folga-voltar'); };
+  }, [nome]);
+
+  return (
+    <button
+      ref={ref}
+      onClick={onClick}
+      title={nome}
+      style={{
+        position: 'fixed', top: 16, left: 16, zIndex: 2500, maxWidth: 220,
+        display: 'flex', alignItems: 'center', gap: 6,
+        background: 'rgba(29,32,41,0.9)', backdropFilter: 'blur(10px)',
+        border: '1px solid rgba(232,227,216,0.12)', borderRadius: 10, padding: '8px 14px',
+        color: '#ece7db', cursor: 'pointer', fontSize: 13,
+      }}
+    >
+      <ChevronLeft size={15} style={{ flexShrink: 0 }} />
+      <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{nome}</span>
+    </button>
+  );
+}
+
 function App({ onLogout, email }) {
   const store = useStore();
   const { metricas, registrarTempo, registrarRevisao } = useMetricas(store);
@@ -3246,18 +3286,10 @@ function App({ onLogout, email }) {
       )}
 
       {view === 'canvas' && (
-        <button
+        <BotaoVoltar
+          nome={activeCaderno?.materias.find((m) => m.id === activeMateriaId)?.name || 'Voltar'}
           onClick={() => setView('materias')}
-          style={{
-            position: 'fixed', top: 16, left: 16, zIndex: 2500,
-            display: 'flex', alignItems: 'center', gap: 6,
-            background: 'rgba(29,32,41,0.9)', backdropFilter: 'blur(10px)',
-            border: '1px solid rgba(232,227,216,0.12)', borderRadius: 10, padding: '8px 14px',
-            color: '#ece7db', cursor: 'pointer', fontSize: 13,
-          }}
-        >
-          <ChevronLeft size={15} /> {activeCaderno?.materias.find((m) => m.id === activeMateriaId)?.name || 'Voltar'}
-        </button>
+        />
       )}
     </div>
   );
