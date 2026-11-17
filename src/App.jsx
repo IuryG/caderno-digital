@@ -2171,6 +2171,9 @@ function DigitalNotebook({ materiaId, materiaNome, ativa, onTempo, onRevisao, fo
         .note-content mark { border-radius: 2px; padding: 0 1px; color: inherit; }
         .note-content h2 { font-size: 1.35em; font-weight: 700; margin: 4px 0; }
         .note-content h3 { font-size: 1.12em; font-weight: 600; margin: 3px 0; }
+        /* o botão "P" (texto normal) cria <p>, que o navegador separa com 1em
+           em cima e embaixo; o texto digitado direto no bloco não tem margem */
+        .note-content p { margin: 0; }
         .note-content hr { border: none; border-top: 1px solid rgba(232,227,216,0.25); margin: 8px 0; }
         .note-content b, .note-content strong { font-weight: 700; }
         .note-content i, .note-content em { font-style: italic; }
