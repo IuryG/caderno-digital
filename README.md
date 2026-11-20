@@ -420,6 +420,68 @@ Code faz da sua configuração (sem nada do conteúdo gerado), e nada novo no
 `~/.claude.json`. O prompt próprio também derrubou o consumo de ~26 mil para
 menos de mil tokens por pedido.
 
+## Prova com IA
+
+Botão **Prova** na tela inicial. Uma prova de múltipla escolha (5 alternativas,
+A a E) montada pela IA **só com o material do aluno**, com cronômetro e nota.
+
+**Montar:** uma ou várias matérias (de qualquer caderno); as fontes — textos,
+anotações, tabelas, linhas do tempo, PDFs, e em cada PDF as páginas, como no
+painel de flashcards; 5, 10, 15 ou 20 questões; dificuldade; tempo por questão
+(1 a 3 min).
+
+| Dificuldade | O que a questão cobra |
+|---|---|
+| Fácil | lembrar o que está escrito |
+| Média | entender: comparar, diferenciar, reconhecer com outras palavras |
+| Difícil | aplicar a um caso concreto, como em concurso |
+| Mista | um terço de cada |
+
+**Fazer:** uma questão por tela, A–E (ou 1–5) no teclado, ← → para navegar,
+"marcar para revisar", mapa das questões. O cronômetro conta pelo relógio, não
+por tique: sair da tela ou fechar o app não pausa, e cada resposta é salva na
+hora. Voltando depois do fim do tempo, a prova é entregue como estava. Questão em
+branco conta como erro, e o app avisa antes de entregar.
+
+**Resultado:** nota, tempo, acerto por matéria, "onde estudar mais" (os assuntos
+errados), a correção de cada questão com explicação e o trecho do material que
+prova a resposta, e **Virar flashcard** nas erradas — o cartão vai para a matéria
+da questão (aberta ou não) e entra no Revisar. A nota de cada prova vai para o
+**Desempenho** (gráfico das notas e acerto por matéria; sem prova, "—", nunca 0%).
+
+### A IA como fonte não confiável
+
+Questão com gabarito errado é pior que nenhuma: o aluno decora o erro. Por isso
+([`src/prova.js`](src/prova.js), testado):
+
+- cada questão traz o **trecho do material** que prova a resposta, e o app confere
+  que o trecho existe mesmo lá (aceita diferença de pontuação e acento) — sem
+  isso, é descartada;
+- descarta também: menos ou mais de 5 alternativas, alternativas repetidas,
+  "todas/nenhuma das anteriores", gabarito fora de A–E, matéria desconhecida,
+  questão repetida (inclusive de provas anteriores, que vão no pedido);
+- a **ordem das alternativas é sorteada no app**, não pela IA, que tende a pôr a
+  certa nas mesmas posições;
+- o pedido proíbe a certa ser a mais longa ou a única com ressalvas — na primeira
+  prova real ela era, e isso entregava a resposta.
+
+Pede-se um pouco mais do que o aluno quer (descarte), e o material de várias
+matérias é dividido em fatias iguais do limite do pedido, para a primeira não
+engolir as outras. Comando `gerar_prova` em [`ia.rs`](src-tauri/src/ia.rs), sem
+ferramentas, mesmo isolamento.
+
+Conferido no app com IA de verdade: 5 questões em ~30 s, gabarito certo nas 5,
+correção, retomar depois de fechar o app, fim de tempo com o app fechado,
+flashcards nas duas matérias e o Desempenho.
+
+**Histórico:** num documento só (`provas`, sincronizado). As 30 provas mais
+recentes ficam completas; as mais antigas guardam só a nota e o resumo por
+matéria (cada prova completa tem ~25 KB).
+
+**Próxima etapa:** questões reais de provas anteriores em PDF (o Gran entrega a
+prova e o gabarito em arquivos separados), distribuição pelo edital e o formato
+Certo/Errado quando a banca sair.
+
 ## Reporte de bugs
 
 Botão no canto inferior esquerdo da tela inicial. O aluno descreve o problema e
@@ -456,6 +518,8 @@ src/painel-busca.jsx painel "Buscar" (Ctrl+K)
 src/avisos.js       quando o planner avisa e com que texto (testado)
 src/painel-avisos.jsx configuração dos avisos; avisos-app.js é a ponte com o Rust
 src/editavel.jsx    bloco editável que devolve à tela o que foi salvo
+src/prova.js        prova com IA: pedido, conferência, correção, histórico (testada)
+src/prova-tela.jsx  tela "Prova" (montar, fazer com cronômetro, resultado)
 src-tauri/src/      main.rs, ia.rs (IA), arquivos.rs (salvar PDF), avisos.rs (avisos e ícone do relógio)
 src/arquivos.js     bytes dos PDFs no IndexedDB
 src/dashboard.jsx   dashboard de desempenho (gráficos em SVG inline)
@@ -465,7 +529,7 @@ supabase/           schema.sql (sync) e bug_reports.sql
 scripts/            build.mjs, vendor.mjs (baixa as libs), serve.mjs
 vendor/             React, pdf.js e pdf-lib versionados — o app abre offline
 src-tauri/          esqueleto do aplicativo de janela (Tauri)
-test/               sincronização, anexos, datas, métricas, PDF, IA, linha do tempo, busca, avisos
+test/               sincronização, anexos, datas, métricas, PDF, IA, linha do tempo, busca, avisos, prova
 ```
 
 ## Distribuição
@@ -485,10 +549,11 @@ fora da allowlist, e login e sincronização falam com `supabase.co`.
 
 ## Próximos passos
 
-1. **IA para o público** — trocar o Claude Code local por um fornecedor que sirva a todos (ver pesquisa na memória: Groq). Vale para os flashcards e para a pergunta da busca.
-2. Certificado de assinatura de código, para o Windows parar de avisar na instalação.
-3. Sincronizar PDFs pela nuvem — só ao abrir ao público (plano em "PDF no caderno").
-4. Possíveis: ler PDF escaneado (OCR) para a IA; grifar selecionando o texto no PDF; linha do tempo na vertical.
+1. **Prova, etapa 2** — questões reais de PDFs de provas anteriores (gabarito em arquivo separado), distribuição pelo edital, Certo/Errado.
+2. **IA para o público** — trocar o Claude Code local por um fornecedor que sirva a todos (ver pesquisa na memória: Groq). Vale para os flashcards, a pergunta da busca e a prova.
+3. Certificado de assinatura de código, para o Windows parar de avisar na instalação.
+4. Sincronizar PDFs pela nuvem — só ao abrir ao público (plano em "PDF no caderno").
+5. Possíveis: ler PDF escaneado (OCR) para a IA; grifar selecionando o texto no PDF; linha do tempo na vertical.
 
 ### Dois limites do plano grátis a resolver antes de ter alunos
 

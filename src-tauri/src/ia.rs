@@ -28,6 +28,9 @@ const PROMPT_DE_SISTEMA: &str = "Você gera flashcards de estudo para um estudan
 com acentuação correta. Responda apenas no formato pedido.";
 const PROMPT_DA_BUSCA: &str = "Você ajuda um estudante brasileiro a encontrar e entender o que ele mesmo anotou nos \
 cadernos dele, em português do Brasil, com acentuação correta. Responda apenas no formato pedido.";
+const PROMPT_DA_PROVA: &str = "Você elabora provas de múltipla escolha para um estudante brasileiro que se prepara \
+para concurso, em português do Brasil, com acentuação correta. Cada questão tem uma só resposta certa, comprovada \
+pelo material do aluno. Responda apenas no formato pedido.";
 
 // ~120 mil caracteres de conteúdo (src/ia.js MAX_ANOTACOES) com acento ocupam
 // mais bytes que caracteres; sobra folga para as instruções.
@@ -46,6 +49,7 @@ fn e_falta_de_login(texto: &str) -> bool {
 const ESQUEMA_ANOTACOES: &str = r#"{"type":"object","properties":{"cartoes":{"type":"array","items":{"type":"object","properties":{"frente":{"type":"string"},"verso":{"type":"string"}},"required":["frente","verso"]}}},"required":["cartoes"]}"#;
 const ESQUEMA_INTERNET: &str = r#"{"type":"object","properties":{"cartoes":{"type":"array","items":{"type":"object","properties":{"frente":{"type":"string"},"verso":{"type":"string"},"fonte":{"type":"string"}},"required":["frente","verso","fonte"]}}},"required":["cartoes"]}"#;
 const ESQUEMA_BUSCA: &str = r#"{"type":"object","properties":{"resposta":{"type":"string"},"blocos":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"motivo":{"type":"string"}},"required":["id","motivo"]}}},"required":["resposta","blocos"]}"#;
+const ESQUEMA_PROVA: &str = r#"{"type":"object","properties":{"questoes":{"type":"array","items":{"type":"object","properties":{"materia":{"type":"string"},"assunto":{"type":"string"},"dificuldade":{"type":"string","enum":["facil","media","dificil"]},"enunciado":{"type":"string"},"alternativas":{"type":"array","items":{"type":"string"},"minItems":5,"maxItems":5},"correta":{"type":"integer","minimum":0,"maximum":4},"trecho":{"type":"string"},"explicacao":{"type":"string"}},"required":["materia","assunto","dificuldade","enunciado","alternativas","correta","trecho","explicacao"]}}},"required":["questoes"]}"#;
 
 // O que muda de um pedido para outro. Quais ferramentas cada um libera é
 // decidido aqui, nunca pela página.
@@ -90,6 +94,16 @@ pub async fn gerar_flashcards(pedido: String, modo: String) -> Result<String, St
 #[tauri::command]
 pub async fn perguntar_caderno(pedido: String) -> Result<String, String> {
     let tarefa = Tarefa { ferramentas: "", esquema: ESQUEMA_BUSCA, sistema: PROMPT_DA_BUSCA, prazo: Duration::from_secs(120) };
+    tauri::async_runtime::spawn_blocking(move || executar(pedido, tarefa))
+        .await
+        .map_err(|e| format!("Falha interna ao chamar a IA: {e}"))?
+}
+
+// Prova de múltipla escolha a partir do material que a página mandou. Sem
+// ferramentas. Prazo maior: 20 questões com trecho e explicação levam tempo.
+#[tauri::command]
+pub async fn gerar_prova(pedido: String) -> Result<String, String> {
+    let tarefa = Tarefa { ferramentas: "", esquema: ESQUEMA_PROVA, sistema: PROMPT_DA_PROVA, prazo: Duration::from_secs(360) };
     tauri::async_runtime::spawn_blocking(move || executar(pedido, tarefa))
         .await
         .map_err(|e| format!("Falha interna ao chamar a IA: {e}"))?

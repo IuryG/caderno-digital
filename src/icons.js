@@ -164,6 +164,11 @@ export function Inverter({ size, style }) { return React.createElement(Icon, { s
     React.createElement("polyline", { points: "8 7 12 3 16 7" }),
     React.createElement("polyline", { points: "8 17 12 21 16 17" }),
     React.createElement("line", { x1: "12", y1: "3", x2: "12", y2: "21" })); }
+// prova: prancheta com um visto
+export function Prancheta({ size, style }) { return React.createElement(Icon, { size: size, style: style },
+    React.createElement("rect", { x: "5", y: "4", width: "14", height: "17", rx: "2" }),
+    React.createElement("path", { d: "M9 4V3h6v1" }),
+    React.createElement("polyline", { points: "9 13 11 15 15 10" })); }
 export function Sino({ size, style }) { return React.createElement(Icon, { size: size, style: style },
     React.createElement("path", { d: "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" }),
     React.createElement("path", { d: "M10.3 21a1.9 1.9 0 0 0 3.4 0" })); }

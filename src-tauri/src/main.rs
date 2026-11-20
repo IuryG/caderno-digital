@@ -41,6 +41,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             ia::gerar_flashcards,
             ia::perguntar_caderno,
+            ia::gerar_prova,
             arquivos::salvar_pdf,
             avisos::agendar_avisos,
             avisos::configurar_bandeja,

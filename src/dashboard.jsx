@@ -10,6 +10,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ChevronLeft, Layers } from './icons.js';
 import { hojeISO, deISO, MESES } from './planner-datas.js';
+import { PROVAS_KEY, resumoDasProvas } from './prova.js';
 import {
   ultimosDias, somar, percentualAcertos, sequencia, formatarDuracao,
   porMateriaAgregado, diaDe, gerarExemplo,
@@ -251,6 +252,91 @@ function PorMateria({ dias, nomeDaMateria }) {
   );
 }
 
+// --- provas ------------------------------------------------------------------
+
+// Uma marca por prova, em ordem; o eixo é a sequência de provas, não o
+// calendário (provas não têm "dia sem prova" para mostrar como buraco).
+function GraficoProvas({ serie }) {
+  const [alvo, setAlvo] = useState(null);
+  const L = 560, A = 130, BASE = A - 22, TOPO = 12;
+  const passo = serie.length > 1 ? L / (serie.length - 1) : 0;
+  const yDe = (pct) => BASE - (pct / 100) * (BASE - TOPO);
+  const pontos = serie.map((p, i) => ({ ...p, x: serie.length > 1 ? i * passo : L / 2, y: yDe(p.pct) }));
+  const corDe = (pct) => (pct >= 70 ? VERDE : pct >= 50 ? AMBAR : '#d6828c');
+  const ultimo = pontos[pontos.length - 1];
+
+  return (
+    <div style={{ position: 'relative' }}>
+      <svg viewBox={`-8 0 ${L + 16} ${A}`} width="100%" style={{ display: 'block', overflow: 'visible' }}>
+        {[0, 50, 100].map((pct) => (
+          <g key={pct}>
+            <line x1="-8" y1={yDe(pct)} x2={L + 8} y2={yDe(pct)} stroke={fraco(pct === 0 ? 0.12 : 0.06)} strokeWidth="1" />
+            <text x={L + 12} y={yDe(pct) + 3} fontSize="9" fill={fraco(0.25)}>{pct}%</text>
+          </g>
+        ))}
+        {pontos.length > 1 && (
+          <polyline points={pontos.map((p) => `${p.x},${p.y}`).join(' ')} fill="none" stroke={fraco(0.25)} strokeWidth="1.5" strokeLinejoin="round" />
+        )}
+        {pontos.map((p, i) => (
+          <circle key={p.id} cx={p.x} cy={p.y} r={alvo === i ? 6 : 4.5} fill={corDe(p.pct)} stroke="#1d2029" strokeWidth="2" pointerEvents="none" />
+        ))}
+        {pontos.map((p, i) => (
+          <rect
+            key={`r-${p.id}`}
+            x={p.x - Math.max(passo, 24) / 2} y={TOPO - 10} width={Math.max(passo, 24)} height={BASE - TOPO + 10}
+            fill="transparent"
+            onMouseEnter={() => setAlvo(i)} onMouseLeave={() => setAlvo(null)}
+          />
+        ))}
+        {ultimo && (
+          <text x={ultimo.x} y={ultimo.y - 10} textAnchor={pontos.length > 1 ? 'end' : 'middle'} fontSize="10.5" fill={fraco(0.55)}>{ultimo.pct}%</text>
+        )}
+      </svg>
+      {alvo !== null && pontos[alvo] && (
+        <Tooltip x={(pontos[alvo].x / L) * 100} y={-4}>
+          <strong style={{ color: corDe(pontos[alvo].pct) }}>{pontos[alvo].pct}%</strong>
+          {' · '}{pontos[alvo].acertos} de {pontos[alvo].total} · {new Date(pontos[alvo].inicio).toLocaleDateString('pt-BR')}
+        </Tooltip>
+      )}
+    </div>
+  );
+}
+
+function Provas({ resumo }) {
+  if (!resumo.total) {
+    // sem prova, nada de 0%: zero diria que você errou tudo
+    return <p style={{ color: fraco(0.28), fontSize: 12.5, margin: '18px 0' }}>Nenhuma prova feita ainda. Faça uma pelo botão Prova, na tela inicial.</p>;
+  }
+  return (
+    <>
+      <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap', marginBottom: 14 }}>
+        <span style={{ color: fraco(0.5), fontSize: 12.5 }}>
+          <strong style={{ color: TEXTO, fontWeight: 600 }}>{resumo.total}</strong> {resumo.total === 1 ? 'prova feita' : 'provas feitas'}
+        </span>
+        <span style={{ color: fraco(0.5), fontSize: 12.5 }}>
+          {resumo.total === 1 ? 'nota' : `média das ${Math.min(5, resumo.total)} últimas`}:{' '}
+          <strong style={{ color: VERDE, fontWeight: 600 }}>{resumo.mediaRecente}%</strong>
+        </span>
+      </div>
+      <GraficoProvas serie={resumo.serie} />
+      <div style={{ marginTop: 18 }}>
+        <div style={{ color: fraco(0.3), fontSize: 11.5, marginBottom: 9 }}>Acertos por matéria, em todas as provas (as mais fracas primeiro)</div>
+        {resumo.porMateria.map((m) => (
+          <div key={m.materiaId} style={{ marginBottom: 11 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginBottom: 5 }}>
+              <span style={{ color: fraco(0.65), fontSize: 12.5, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{m.nome}</span>
+              <span style={{ color: fraco(0.5), fontSize: 12, flexShrink: 0 }}>{m.pct}% · {m.acertos} de {m.total}</span>
+            </div>
+            <div style={{ height: 8, background: fraco(0.04), borderRadius: 3, overflow: 'hidden' }}>
+              <div style={{ width: `${Math.max(m.pct, 1.5)}%`, height: '100%', background: VERDE, opacity: 0.8, borderRadius: 3 }} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
 // --- números de destaque -----------------------------------------------------
 
 function Tile({ rotulo, valor, sufixo, cor }) {
@@ -291,6 +377,7 @@ export function DashboardScreen({ store, cadernos, metricas, email, onBack }) {
   const [carregado, setCarregado] = useState(false);
   const [exemplo, setExemplo] = useState(false);
   const [hoje] = useState(hojeISO);
+  const [provas, setProvas] = useState([]);
 
   useEffect(() => {
     let cancelado = false;
@@ -304,6 +391,9 @@ export function DashboardScreen({ store, cadernos, metricas, email, onBack }) {
         if (!cancelado) setCarregado(true);
       }
     })();
+    store.load(PROVAS_KEY)
+      .then((d) => { if (!cancelado && d && Array.isArray(d.provas)) setProvas(d.provas); })
+      .catch(() => {});
     return () => { cancelado = true; };
   }, [store]);
 
@@ -339,6 +429,7 @@ export function DashboardScreen({ store, cadernos, metricas, email, onBack }) {
   const streak = sequencia(fonte, hoje);
 
   const temDadosReais = Object.keys((metricas && metricas.dias) || {}).length > 0;
+  const resumoProvas = useMemo(() => resumoDasProvas(provas, nomeDaMateria), [provas, materias]); // eslint-disable-line react-hooks/exhaustive-deps
   const primeiroNome = (nome || (email ? email.split('@')[0] : '') || 'estudante').split(' ')[0];
 
   return (
@@ -461,12 +552,21 @@ export function DashboardScreen({ store, cadernos, metricas, email, onBack }) {
             {!exemplo && (
               <button
                 onClick={() => setExemplo(true)}
-                style={{ background: 'none', border: `1px solid ${fraco(0.12)}`, borderRadius: 8, color: fraco(0.4), cursor: 'pointer', padding: '7px 13px', fontSize: 12 }}
+                style={{ background: 'none', border: `1px solid ${fraco(0.12)}`, borderRadius: 8, color: fraco(0.4), cursor: 'pointer', padding: '7px 13px', fontSize: 12, marginBottom: 34 }}
               >
                 Ver com dados de exemplo
               </button>
             )}
           </>
+        )}
+
+        {/* provas são dados reais: não aparecem misturadas aos de exemplo */}
+        {!exemplo && (
+          <div style={{ marginTop: temDadosReais ? 0 : 34 }}>
+            <Secao titulo="Provas" sub="Nota de cada prova, da mais antiga para a mais recente">
+              <Provas resumo={resumoProvas} />
+            </Secao>
+          </div>
         )}
       </div>
     </div>

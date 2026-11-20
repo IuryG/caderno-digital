@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect, useLayoutEffect, useContext, useMemo } from 'react';
-import { FileText, StickyNote, LayoutGrid, Highlighter, Slash, ArrowUpRight, Circle, X, Pin, Maximize, Bold, Italic, Minus, Search, RotateCw, Star, Layers, Brain, ArrowLeft, ChevronLeft, ChevronRight, Plus, Square, Triangle, Type, Trash2, Settings2, LogOut, Cloud, CloudOff, Check, History, Bug, Calendar, Sparkles, ExternalLink, FileUp, LinhaTempo } from './icons.js';
+import { FileText, StickyNote, LayoutGrid, Highlighter, Slash, ArrowUpRight, Circle, X, Pin, Maximize, Bold, Italic, Minus, Search, RotateCw, Star, Layers, Brain, ArrowLeft, ChevronLeft, ChevronRight, Plus, Square, Triangle, Type, Trash2, Settings2, LogOut, Cloud, CloudOff, Check, History, Bug, Calendar, Sparkles, ExternalLink, FileUp, LinhaTempo, Prancheta } from './icons.js';
 import { PlannerScreen, PLANNER_KEY } from './planner.jsx';
 import { calcularAvisos, configDe } from './avisos.js';
 import { enviarAvisos, configurarBandeja, avisosDisponiveis } from './avisos-app.js';
@@ -11,6 +11,7 @@ import { hojeISO } from './planner-datas.js';
 import { PainelIA } from './painel-ia.jsx';
 import { Editavel } from './editavel.jsx';
 import { PainelBusca } from './painel-busca.jsx';
+import { ProvaScreen } from './prova-tela.jsx';
 import { LinhaDoTempo, CSS_LINHA_DO_TEMPO } from './linha-do-tempo.jsx';
 import { novaLinhaDoTempo, textoDaLinhaDoTempo } from './linha-do-tempo.js';
 import { textoParaHtml, abrirLink, dominio } from './ia.js';
@@ -1725,7 +1726,10 @@ function DigitalNotebook({ materiaId, materiaNome, ativa, onTempo, onRevisao, fo
   const adicionarCartoesIA = (cartoes, modo) => {
     if (!cartoes.length || !outerRef.current) return;
     const rect = outerRef.current.getBoundingClientRect();
-    const centro = screenToWorld(rect.left + rect.width / 2, rect.top + rect.height / 2);
+    // matéria aberta no fundo (outra tela visível) mede 0: usa o tamanho da janela
+    const largura = rect.width || window.innerWidth;
+    const altura = rect.height || window.innerHeight;
+    const centro = screenToWorld(rect.left + largura / 2, rect.top + altura / 2);
     const colunas = Math.min(3, cartoes.length);
     const x0 = centro.x - (colunas * 240) / 2;
     const y0 = centro.y - 110;
@@ -1746,6 +1750,19 @@ function DigitalNotebook({ materiaId, materiaNome, ativa, onTempo, onRevisao, fo
       return z;
     });
   };
+
+  // Flashcards vindos de fora do canvas (questões erradas da prova), quando
+  // esta matéria está aberta: entram pelo estado dela, senão o próximo
+  // salvamento automático daqui apagaria o que fosse gravado por fora.
+  const adicionarCartoesRef = useRef(null);
+  adicionarCartoesRef.current = adicionarCartoesIA;
+  useEffect(() => {
+    const ouvir = (e) => {
+      if (e.detail && e.detail.materiaId === materiaId) adicionarCartoesRef.current(e.detail.cartoes, e.detail.modo || 'prova');
+    };
+    window.addEventListener('caderno:novos-flashcards', ouvir);
+    return () => window.removeEventListener('caderno:novos-flashcards', ouvir);
+  }, [materiaId]);
 
   const atualizarAnotacoes = useCallback((noteId, anotacoes) => {
     setNotes((prev) => prev.map((n) => (n.id === noteId ? { ...n, anotacoes } : n)));
@@ -2687,7 +2704,7 @@ function AddCover({ label }) {
   );
 }
 
-function HomeScreen({ cadernos, onOpen, onCreate, onDelete, onLogout, onOpenPlanner, onOpenDashboard, onOpenBusca }) {
+function HomeScreen({ cadernos, onOpen, onCreate, onDelete, onLogout, onOpenPlanner, onOpenDashboard, onOpenBusca, onOpenProva }) {
   const [index, setIndex] = useState(cadernos.length > 0 ? cadernos.length - 1 : 0);
   const [dragX, setDragX] = useState(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -2815,6 +2832,19 @@ function HomeScreen({ cadernos, onOpen, onCreate, onDelete, onLogout, onOpenPlan
           }}
         >
           <Search size={14} /> Buscar
+        </button>
+        <button
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={onOpenProva}
+          title="A IA monta uma prova com o seu material, com cronômetro e nota"
+          style={{
+            display: 'flex', alignItems: 'center', gap: 6,
+            background: 'rgba(29,32,41,0.85)', color: 'rgba(232,227,216,0.6)',
+            border: '1px solid rgba(232,227,216,0.12)', borderRadius: 10, padding: '8px 14px',
+            cursor: 'pointer', fontSize: 12.5,
+          }}
+        >
+          <Prancheta size={14} /> Prova
         </button>
       </div>
 
@@ -3223,6 +3253,42 @@ function App({ onLogout, email }) {
     setView('canvas');
   };
 
+  // Flashcards de uma prova, na matéria de cada questão. Matéria aberta
+  // (montada, mesmo escondida) recebe pelo próprio canvas; fechada, grava
+  // direto no documento dela, no meio do que estava na tela da última vez.
+  const abertasRef = useRef(openedMateriaIds);
+  abertasRef.current = openedMateriaIds;
+  const adicionarFlashcardsNaMateria = useCallback(async (materiaId, cartoes) => {
+    if (!cartoes.length) return;
+    if (abertasRef.current.includes(materiaId)) {
+      window.dispatchEvent(new CustomEvent('caderno:novos-flashcards', { detail: { materiaId, cartoes, modo: 'prova' } }));
+      return;
+    }
+    const dados = (await store.load(notebookKey(materiaId))) || {};
+    const notes = Array.isArray(dados.notes) ? dados.notes : [];
+    // ids são numéricos e globais: sem isto, o novo poderia repetir um desta matéria
+    notes.forEach((n) => {
+      bumpUid(n.id);
+      if (n.type === 'table') { (n.rowIds || []).forEach(bumpUid); (n.colIds || []).forEach(bumpUid); }
+    });
+    const vp = dados.viewport || { panX: 0, panY: 0, zoom: 1 };
+    const cx = (window.innerWidth / 2 - vp.panX) / vp.zoom;
+    const cy = (window.innerHeight / 2 - vp.panY) / vp.zoom;
+    const colunas = Math.min(3, cartoes.length);
+    let z = typeof dados.maxZ === 'number' ? dados.maxZ : notes.reduce((m, n) => Math.max(m, n.z || 0), 1);
+    const novos = cartoes.map((c, i) => ({
+      id: nextId(), type: 'flashcard',
+      x: Math.round(cx - (colunas * 240) / 2 + (i % colunas) * 240), y: Math.round(cy - 110 + Math.floor(i / colunas) * 230),
+      width: 220, height: 150, z: ++z,
+      front: textoParaHtml(c.frente), back: textoParaHtml(c.verso),
+      flipped: false, difficulty: 0, srs: null,
+      ia: { modo: 'prova', fonte: null, em: Date.now() },
+    }));
+    await store.save(notebookKey(materiaId), {
+      ...dados, notes: [...notes, ...novos], shapes: dados.shapes || [], viewport: vp, maxZ: z,
+    });
+  }, [store]);
+
   const openMateria = (id) => {
     setActiveMateriaId(id);
     setOpenedMateriaIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
@@ -3259,8 +3325,19 @@ function App({ onLogout, email }) {
           onOpenPlanner={() => setView('planner')}
           onOpenDashboard={() => setView('dashboard')}
           onOpenBusca={() => setBusca({ consulta: '' })}
+          onOpenProva={() => setView('prova')}
         />
       </div>
+
+      {view === 'prova' && (
+        <ProvaScreen
+          store={store}
+          cadernos={cadernos}
+          carregarNotas={carregarNotas}
+          onFlashcards={adicionarFlashcardsNaMateria}
+          onBack={() => setView('home')}
+        />
+      )}
 
       {view === 'planner' && (
         <PlannerScreen store={store} cadernos={cadernos} onBack={() => setView('home')} onDados={setPlanner} />
