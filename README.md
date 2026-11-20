@@ -478,9 +478,51 @@ flashcards nas duas matérias e o Desempenho.
 recentes ficam completas; as mais antigas guardam só a nota e o resumo por
 matéria (cada prova completa tem ~25 KB).
 
-**Próxima etapa:** questões reais de provas anteriores em PDF (o Gran entrega a
-prova e o gabarito em arquivos separados), distribuição pelo edital e o formato
-Certo/Errado quando a banca sair.
+### Provas anteriores (questões reais)
+
+Na tela Prova, "De provas anteriores". O aluno importa **o PDF da prova e o PDF
+do gabarito dela** (o Gran entrega os dois separados) — a ligação entre os dois é
+feita por ele, na importação, e fica para sempre. A IA separa as questões e lê o
+gabarito; o app confere e mostra uma **amostra com a resposta marcada** para o
+aluno comparar com o PDF antes de salvar
+([`src/provas-anteriores.js`](src/provas-anteriores.js), testado;
+tela em [`provas-anteriores.jsx`](src/provas-anteriores.jsx)).
+
+- **A IA só copia.** Enunciado, alternativas e texto de apoio têm de existir no
+  texto do PDF (aceita pontuação, acento e linhas fora de ordem, comum em PDF de
+  duas colunas); o que não bate cai. A resposta certa nunca vem de quem leu a
+  prova: vem de outra chamada, que lê o gabarito.
+- **Gabarito com várias tabelas** (por cargo e por tipo/cor de prova): a IA
+  devolve todas e sugere a que bate com a capa; o aluno troca se precisar.
+- **Fica de fora, com o motivo na tela:** anulada (use o gabarito definitivo),
+  questão que depende de figura, questão fora do gabarito, letra que a questão
+  não tem, e questão do gabarito que não saiu do PDF.
+- **Ordem original** das alternativas (alternativas como "I e II, apenas" e o
+  próprio gabarito dependem dela). Questões de texto de apoio mostram o texto.
+- A prova é dividida em partes de 3 páginas (cada uma leva a página seguinte só
+  para completar a questão que continua), 3 partes ao mesmo tempo, junto com o
+  gabarito. PDF escaneado (sem texto) é recusado com aviso.
+
+**Montar:** escolher as provas do banco, filtrar por disciplina, 5/10/20/30 ou
+todas, tempo por questão. Sem IA: as **nunca feitas vêm primeiro**, depois as
+feitas há mais tempo; na prova ficam na ordem original. No resultado,
+**Explicar com IA** (sob pedido; fica guardado na questão do banco, e avisa se a
+IA achar que o gabarito oficial está errado) e **Virar flashcard** para a
+matéria que o aluno escolhe (o cartão leva o texto de apoio e a origem).
+
+**Armazenamento:** índice leve `banco-questoes` (nome, cargo, tipo, total,
+disciplinas) e um documento por prova importada (`banco-questoes:<id>`, ~7 KB
+para 20 questões), carregado só quando é usado. O PDF não é guardado.
+
+Conferido no app com IA de verdade, numa prova de teste de 20 questões em duas
+colunas (4 páginas, questões quebrando de página) com gabarito de 3 tabelas:
+leitura em ~20 s, as 3 tabelas achadas, a do Soldado Tipo 1 sugerida pela capa,
+18 questões com a resposta certa em todas, a anulada e a do gráfico fora.
+Comando `ler_prova_anterior` em [`ia.rs`](src-tauri/src/ia.rs) (tarefas
+`questoes`, `gabarito`, `explicar`), sem ferramentas, mesmo isolamento.
+
+**Falta:** distribuição pelo edital e o formato Certo/Errado — quando o edital
+da PM-RR sair; ler PDF escaneado (OCR).
 
 ## Reporte de bugs
 
@@ -520,6 +562,8 @@ src/painel-avisos.jsx configuração dos avisos; avisos-app.js é a ponte com o 
 src/editavel.jsx    bloco editável que devolve à tela o que foi salvo
 src/prova.js        prova com IA: pedido, conferência, correção, histórico (testada)
 src/prova-tela.jsx  tela "Prova" (montar, fazer com cronômetro, resultado)
+src/provas-anteriores.js(x) importar prova + gabarito em PDF e montar prova com questões reais (testada)
+src/prova-estilo.jsx cores e peças de tela da Prova
 src-tauri/src/      main.rs, ia.rs (IA), arquivos.rs (salvar PDF), avisos.rs (avisos e ícone do relógio)
 src/arquivos.js     bytes dos PDFs no IndexedDB
 src/dashboard.jsx   dashboard de desempenho (gráficos em SVG inline)
@@ -529,7 +573,7 @@ supabase/           schema.sql (sync) e bug_reports.sql
 scripts/            build.mjs, vendor.mjs (baixa as libs), serve.mjs
 vendor/             React, pdf.js e pdf-lib versionados — o app abre offline
 src-tauri/          esqueleto do aplicativo de janela (Tauri)
-test/               sincronização, anexos, datas, métricas, PDF, IA, linha do tempo, busca, avisos, prova
+test/               sincronização, anexos, datas, métricas, PDF, IA, linha do tempo, busca, avisos, prova, provas anteriores
 ```
 
 ## Distribuição
@@ -549,7 +593,7 @@ fora da allowlist, e login e sincronização falam com `supabase.co`.
 
 ## Próximos passos
 
-1. **Prova, etapa 2** — questões reais de PDFs de provas anteriores (gabarito em arquivo separado), distribuição pelo edital, Certo/Errado.
+1. **Prova, quando o edital da PM-RR sair** — distribuição das questões pelo edital e o formato Certo/Errado, se a banca usar.
 2. **IA para o público** — trocar o Claude Code local por um fornecedor que sirva a todos (ver pesquisa na memória: Groq). Vale para os flashcards, a pergunta da busca e a prova.
 3. Certificado de assinatura de código, para o Windows parar de avisar na instalação.
 4. Sincronizar PDFs pela nuvem — só ao abrir ao público (plano em "PDF no caderno").

@@ -260,7 +260,7 @@ export function guardarNoHistorico(dados, registro, max = MAX_PROVAS_GUARDADAS, 
     .slice(0, max)
     .map((p, i) => {
       if (i < completas || !p.questoes) return p;
-      const { questoes, respostas, marcadas, ...resumo } = p;
+      const { questoes, respostas, marcadas, textos, ...resumo } = p;
       return { ...resumo, resumida: true };
     });
   return { ...(dados || {}), provas, emAndamento: null };
@@ -320,10 +320,18 @@ export const novoIdProva = () => `prova-${Date.now().toString(36)}-${Math.random
 
 // --- questão errada → flashcard ----------------------------------------------
 
-export function questaoParaCartao(q) {
+// Questão real que depende de um texto de apoio leva o texto junto (cortado,
+// se for muito longo): sem ele o cartão não se responde.
+export const MAX_TEXTO_NO_CARTAO = 1800;
+
+export function questaoParaCartao(q, textoBase = '') {
   const alternativas = q.alternativas.map((a, i) => `${LETRAS[i]}) ${a}`).join('\n');
+  const apoio = textoBase
+    ? `${textoBase.length > MAX_TEXTO_NO_CARTAO ? `${textoBase.slice(0, MAX_TEXTO_NO_CARTAO).trimEnd()}…` : textoBase}\n\n`
+    : '';
+  const origem = q.origem ? `\n\n(${q.origem.nome}, questão ${q.origem.numero})` : '';
   return {
-    frente: `${q.enunciado}\n\n${alternativas}`,
+    frente: `${apoio}${q.enunciado}\n\n${alternativas}${origem}`,
     verso: `Resposta: ${LETRAS[q.correta]}) ${q.alternativas[q.correta]}${q.explicacao ? `\n\n${q.explicacao}` : ''}`,
     fonte: null,
   };

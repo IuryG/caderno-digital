@@ -73,7 +73,24 @@ export async function extrairTextoPdf({ arquivoId, de = 1, ate, aoProgresso }) {
   }
 }
 
-const novaAnotacaoId = () => `an-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+// O texto de cada página de um arquivo escolhido na hora (provas anteriores:
+// o PDF não fica guardado, só as questões tiradas dele).
+export async function textoDasPaginas(blob, aoProgresso) {
+  const documento = await abrirDocumento(blob);
+  try {
+    const paginas = [];
+    for (let n = 1; n <= documento.numPages; n++) {
+      if (aoProgresso) aoProgresso(n, documento.numPages);
+      const conteudo = await (await documento.getPage(n)).getTextContent();
+      paginas.push({ pagina: n, texto: textoDaPagina(conteudo.items) });
+    }
+    return paginas;
+  } finally {
+    documento.loadingTask.destroy().catch(() => {});
+  }
+}
+
+const novaAnotacaoId =() => `an-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
 // --- cartão no canvas --------------------------------------------------------
 

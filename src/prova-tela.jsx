@@ -15,74 +15,82 @@ import {
   segundosRestantes, formatarRelogio, corrigir, finalizarProva, guardarNoHistorico,
   atualizarRegistro, enunciadosRecentes, questaoParaCartao,
 } from './prova.js';
+import { BANCO_KEY, bancoDocKey, pedirExplicacaoAIA } from './provas-anteriores.js';
+import { ImportarProva, MontarReais } from './provas-anteriores.jsx';
+import {
+  FUNDO, PAINEL, TEXTO, AMBAR, VERDE, VERMELHO, fraco, corDaNota, chip, botaoPrimario, botaoSecundario,
+  numero, dataLegivel, Secao, Barra,
+} from './prova-estilo.jsx';
 
-const FUNDO = '#101218';
-const PAINEL = '#1d2029';
-const TEXTO = '#ece7db';
-const AMBAR = '#d9a55c';
-const VERDE = '#8ebf7a';
-const VERMELHO = '#d6828c';
-const fraco = (a) => `rgba(232,227,216,${a})`;
 const ROTULO_FONTE = { textos: 'Textos', anotacoes: 'Anotações', tabelas: 'Tabelas', linhas: 'Linhas do tempo', pdfs: 'PDFs' };
 const ROTULO_DIF = { facil: 'fácil', media: 'média', dificil: 'difícil' };
 
-const corDaNota = (pct) => (pct >= 70 ? VERDE : pct >= 50 ? AMBAR : VERMELHO);
-
-const chip = (ativo, desabilitado) => ({
-  padding: '6px 11px', borderRadius: 8, fontSize: 12.5,
-  cursor: desabilitado ? 'default' : 'pointer', opacity: desabilitado ? 0.35 : 1,
-  background: ativo ? 'rgba(217,165,92,0.16)' : 'transparent',
-  color: ativo ? AMBAR : fraco(0.6),
-  border: `1px solid ${ativo ? 'rgba(217,165,92,0.38)' : fraco(0.14)}`,
-});
-const botaoPrimario = (ativo = true) => ({
-  background: 'rgba(217,165,92,0.2)', color: AMBAR, border: 'none', borderRadius: 9,
-  cursor: ativo ? 'pointer' : 'default', opacity: ativo ? 1 : 0.45,
-  padding: '10px 20px', fontSize: 13.5, fontWeight: 600,
-});
-const botaoSecundario = {
-  background: 'transparent', border: `1px solid ${fraco(0.14)}`, color: fraco(0.65),
-  borderRadius: 9, cursor: 'pointer', padding: '9px 16px', fontSize: 13,
-};
-const numero = {
-  width: 52, boxSizing: 'border-box', background: 'rgba(232,227,216,0.06)', border: `1px solid ${fraco(0.15)}`,
-  borderRadius: 7, padding: '4px 6px', color: TEXTO, fontSize: 12, textAlign: 'center', outline: 'none', fontFamily: 'inherit',
-};
-
-const dataLegivel = (ms) => {
-  const d = new Date(ms);
-  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-};
-
-function Secao({ titulo, children, direita }) {
-  return (
-    <div style={{ marginBottom: 22 }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, marginBottom: 9 }}>
-        <div style={{ color: fraco(0.4), fontSize: 11.5, letterSpacing: 0.8, textTransform: 'uppercase' }}>{titulo}</div>
-        {direita}
-      </div>
-      {children}
-    </div>
-  );
-}
-
-function Barra({ rotulo, detalhe, pct }) {
-  return (
-    <div style={{ marginBottom: 11 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginBottom: 5 }}>
-        <span style={{ color: fraco(0.7), fontSize: 12.5, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{rotulo}</span>
-        <span style={{ color: fraco(0.5), fontSize: 12, flexShrink: 0 }}>{detalhe}</span>
-      </div>
-      <div style={{ height: 8, background: fraco(0.05), borderRadius: 3, overflow: 'hidden' }}>
-        <div style={{ width: `${Math.max(pct, 1.5)}%`, height: '100%', background: corDaNota(pct), opacity: 0.85, borderRadius: 3 }} />
-      </div>
-    </div>
-  );
-}
-
 // --- montar ------------------------------------------------------------------
 
-function Montar({ cadernos, carregarNotas, provas, onGerada, onVerProva }) {
+const ORIGENS = { ia: 'Criadas pela IA do seu material', reais: 'De provas anteriores' };
+
+function Montar({ origem, onOrigem, provas, onVerProva, ...resto }) {
+  return (
+    <div style={{ display: 'flex', gap: 30, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+      <div style={{ flex: '1 1 480px', minWidth: 300, maxWidth: 640 }}>
+        <Secao titulo="Questões da prova">
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+            {Object.entries(ORIGENS).map(([k, rotulo]) => (
+              <button key={k} data-origem={k} onClick={() => onOrigem(k)} style={{ ...chip(origem === k, false), padding: '8px 14px', fontSize: 13 }}>
+                {k === 'ia' ? <Sparkles size={12} style={{ marginRight: 6, verticalAlign: -1 }} /> : <Prancheta size={12} style={{ marginRight: 6, verticalAlign: -1 }} />}{rotulo}
+              </button>
+            ))}
+          </div>
+        </Secao>
+        {origem === 'reais'
+          ? <MontarReais provas={provas} {...resto} />
+          : <MontarIA provas={provas} {...resto} />}
+      </div>
+
+      <div style={{ flex: '1 1 260px', minWidth: 240, maxWidth: 380 }}>
+        <Historico provas={provas} onVerProva={onVerProva} />
+      </div>
+    </div>
+  );
+}
+
+function Historico({ provas, onVerProva }) {
+  return (
+    <Secao titulo="Provas feitas">
+      {!(provas || []).length ? (
+        <p style={{ color: fraco(0.32), fontSize: 12.5, lineHeight: 1.55 }}>Nenhuma ainda. A nota de cada prova entra no Desempenho.</p>
+      ) : (provas || []).slice(0, 12).map((p) => (
+        <button
+          key={p.id}
+          onClick={() => p.questoes && onVerProva(p)}
+          title={p.questoes ? 'Ver a correção' : 'Prova antiga: só a nota ficou guardada'}
+          className="prova-hist"
+          style={{
+            display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', marginBottom: 5,
+            background: fraco(0.03), border: `1px solid ${fraco(0.07)}`, borderRadius: 10, padding: '9px 12px',
+            cursor: p.questoes ? 'pointer' : 'default',
+          }}
+        >
+          <span style={{ color: corDaNota(p.pct), fontSize: 18, fontFamily: 'Georgia, serif', minWidth: 46 }}>{p.pct}%</span>
+          <span style={{ minWidth: 0, flex: 1 }}>
+            <span style={{ display: 'block', color: fraco(0.8), fontSize: 12.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {nomeDaProva(p)}
+            </span>
+            <span style={{ color: fraco(0.38), fontSize: 11.5 }}>
+              {dataLegivel(p.inicio)} · {p.acertos} de {p.total}{p.encerradaPorTempo ? ' · acabou o tempo' : ''}
+            </span>
+          </span>
+        </button>
+      ))}
+    </Secao>
+  );
+}
+
+const nomeDaProva = (p) => (p.origem === 'reais'
+  ? `Questões reais: ${(p.bancos || []).map((b) => b.nome).join(', ')}`
+  : (p.materias || []).map((m) => m.nome).join(', '));
+
+function MontarIA({ cadernos, carregarNotas, provas, onGerada }) {
   const [selecionadas, setSelecionadas] = useState([]);
   const [notasPor, setNotasPor] = useState({});
   const [fontes, setFontes] = useState({ textos: true, anotacoes: true, tabelas: true, linhas: true, pdfs: true });
@@ -214,8 +222,7 @@ function Montar({ cadernos, carregarNotas, provas, onGerada, onVerProva }) {
     : 'Gerar prova';
 
   return (
-    <div style={{ display: 'flex', gap: 30, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-      <div style={{ flex: '1 1 480px', minWidth: 300, maxWidth: 640 }}>
+    <>
         <Secao titulo="Matérias">
           {(cadernos || []).every((c) => !(c.materias || []).length) && (
             <p style={{ color: fraco(0.35), fontSize: 13 }}>Crie uma matéria num caderno primeiro.</p>
@@ -316,38 +323,7 @@ function Montar({ cadernos, carregarNotas, provas, onGerada, onVerProva }) {
         ) : (
           <p style={{ color: fraco(0.45), fontSize: 13 }}>A prova usa a IA, que só funciona no app instalado.</p>
         )}
-      </div>
-
-      <div style={{ flex: '1 1 260px', minWidth: 240, maxWidth: 380 }}>
-        <Secao titulo="Provas feitas">
-          {!(provas || []).length ? (
-            <p style={{ color: fraco(0.32), fontSize: 12.5, lineHeight: 1.55 }}>Nenhuma ainda. A nota de cada prova entra no Desempenho.</p>
-          ) : (provas || []).slice(0, 12).map((p) => (
-            <button
-              key={p.id}
-              onClick={() => p.questoes && onVerProva(p)}
-              title={p.questoes ? 'Ver a correção' : 'Prova antiga: só a nota ficou guardada'}
-              className="prova-hist"
-              style={{
-                display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', marginBottom: 5,
-                background: fraco(0.03), border: `1px solid ${fraco(0.07)}`, borderRadius: 10, padding: '9px 12px',
-                cursor: p.questoes ? 'pointer' : 'default',
-              }}
-            >
-              <span style={{ color: corDaNota(p.pct), fontSize: 18, fontFamily: 'Georgia, serif', minWidth: 46 }}>{p.pct}%</span>
-              <span style={{ minWidth: 0, flex: 1 }}>
-                <span style={{ display: 'block', color: fraco(0.8), fontSize: 12.5, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {(p.materias || []).map((m) => m.nome).join(', ')}
-                </span>
-                <span style={{ color: fraco(0.38), fontSize: 11.5 }}>
-                  {dataLegivel(p.inicio)} · {p.acertos} de {p.total}{p.encerradaPorTempo ? ' · acabou o tempo' : ''}
-                </span>
-              </span>
-            </button>
-          ))}
-        </Secao>
-      </div>
-    </div>
+    </>
   );
 }
 
@@ -361,9 +337,14 @@ function Pronta({ gerada, onComecar, onDescartar }) {
       <div style={{ color: AMBAR, marginBottom: 12, display: 'flex', justifyContent: 'center' }}><Prancheta size={34} /></div>
       <h2 style={{ color: TEXTO, fontFamily: 'Georgia, serif', fontWeight: 400, fontSize: 24, margin: '0 0 8px' }}>A prova está pronta</h2>
       <p style={{ color: fraco(0.6), fontSize: 14, lineHeight: 1.6, margin: '0 0 6px' }}>
-        {questoes.length} questões · {formatarRelogio(limite)} · {DIFICULDADES[config.dificuldade].rotulo.toLowerCase()}
+        {questoes.length} questões · {formatarRelogio(limite)}
+        {config.origem === 'reais' ? ' · questões reais' : ` · ${DIFICULDADES[config.dificuldade].rotulo.toLowerCase()}`}
       </p>
-      <p style={{ color: fraco(0.4), fontSize: 12.5, margin: '0 0 18px' }}>{config.materias.map((m) => m.nome).join(', ')}</p>
+      <p style={{ color: fraco(0.4), fontSize: 12.5, margin: '0 0 18px' }}>
+        {config.origem === 'reais'
+          ? `${config.bancos.map((b) => b.nome).join(', ')} · ${config.materias.map((m) => m.nome).join(', ')}`
+          : config.materias.map((m) => m.nome).join(', ')}
+      </p>
       {avisos.map((a, i) => <p key={i} style={{ color: AMBAR, fontSize: 12.5, lineHeight: 1.5, margin: '0 0 8px' }}>{a}</p>)}
       <p style={{ color: fraco(0.4), fontSize: 12, lineHeight: 1.55, margin: '14px 0 22px' }}>
         O cronômetro começa ao clicar e não para — nem saindo da tela. O gabarito aparece só no fim.
@@ -411,17 +392,20 @@ function Fazendo({ prova, onResponder, onMarcar, onEntregar, onSair }) {
       const alvo = e.target;
       if (alvo && (alvo.tagName === 'INPUT' || alvo.tagName === 'TEXTAREA' || alvo.isContentEditable)) return;
       const k = e.key.toUpperCase();
-      const letra = LETRAS.indexOf(k);
-      const num = ['1', '2', '3', '4', '5'].indexOf(e.key);
+      // questão real pode ter 4 alternativas: a tecla E não responde nada
+      const quantas = prova.questoes[atual].alternativas.length;
+      const letra = LETRAS.slice(0, quantas).indexOf(k);
+      const num = ['1', '2', '3', '4', '5'].slice(0, quantas).indexOf(e.key);
       if (letra !== -1 || num !== -1) { onResponder(atual, letra !== -1 ? letra : num); return; }
       if (e.key === 'ArrowRight') setAtual((i) => Math.min(n - 1, i + 1));
       if (e.key === 'ArrowLeft') setAtual((i) => Math.max(0, i - 1));
     };
     window.addEventListener('keydown', tecla);
     return () => window.removeEventListener('keydown', tecla);
-  }, [atual, n, onResponder, confirmar]);
+  }, [atual, n, onResponder, confirmar, prova.questoes]);
 
   const q = prova.questoes[atual];
+  const textoBase = q.textoId && prova.textos ? prova.textos[q.textoId] : '';
   const resposta = prova.respostas[atual];
   const marcada = (prova.marcadas || []).includes(atual);
   // alerta proporcional: numa prova de 5 min, "faltam 5 min" não é alerta
@@ -433,7 +417,9 @@ function Fazendo({ prova, onResponder, onMarcar, onEntregar, onSair }) {
     <div style={{ maxWidth: 780, margin: '0 auto' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}>
         <span style={{ color: fraco(0.5), fontSize: 13 }}>Questão {atual + 1} de {n}</span>
-        <span style={{ color: fraco(0.3), fontSize: 12, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{q.materiaNome}</span>
+        <span style={{ color: fraco(0.3), fontSize: 12, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {q.materiaNome}{q.origem ? ` · ${q.origem.nome}, questão ${q.origem.numero}` : ''}
+        </span>
         <span
           title="Tempo restante"
           data-relogio=""
@@ -451,6 +437,12 @@ function Fazendo({ prova, onResponder, onMarcar, onEntregar, onSair }) {
       </div>
 
       <div style={{ background: PAINEL, border: `1px solid ${fraco(0.1)}`, borderRadius: 14, padding: '22px 24px', marginBottom: 16 }}>
+        {textoBase && (
+          <div data-texto-apoio="" style={{ maxHeight: 280, overflowY: 'auto', margin: '0 0 18px', padding: '12px 14px', background: fraco(0.03), border: `1px solid ${fraco(0.07)}`, borderRadius: 10 }}>
+            <div style={{ color: fraco(0.38), fontSize: 11, letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 6 }}>Texto de apoio</div>
+            <p style={{ color: fraco(0.78), fontSize: 14, lineHeight: 1.65, margin: 0, whiteSpace: 'pre-wrap' }}>{textoBase}</p>
+          </div>
+        )}
         <p style={{ color: TEXTO, fontSize: 16, lineHeight: 1.6, margin: '0 0 18px', whiteSpace: 'pre-wrap' }}>{q.enunciado}</p>
         {q.alternativas.map((a, i) => {
           const escolhida = resposta === i;
@@ -521,7 +513,7 @@ function Fazendo({ prova, onResponder, onMarcar, onEntregar, onSair }) {
       </div>
 
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-        <span style={{ color: fraco(0.28), fontSize: 11.5 }}>Atalhos: A a E (ou 1 a 5) responde · ← → passa de questão</span>
+        <span style={{ color: fraco(0.28), fontSize: 11.5 }}>Atalhos: a letra (ou o número) responde · ← → passa de questão</span>
         <button onClick={onSair} title="A prova continua contando; ao voltar você continua de onde parou" style={{ background: 'none', border: 'none', color: fraco(0.35), fontSize: 11.5, cursor: 'pointer', padding: 0 }}>
           Sair (o tempo continua)
         </button>
@@ -550,27 +542,45 @@ function Fazendo({ prova, onResponder, onMarcar, onEntregar, onSair }) {
 
 // --- resultado ---------------------------------------------------------------
 
-function Resultado({ registro, onVirarFlashcards, onNova }) {
+function Resultado({ registro, onVirarFlashcards, onNova, onExplicar, materias, destino, onDestino }) {
   const nota = useMemo(() => corrigir(registro.questoes, registro.respostas), [registro]);
   const erradas = registro.questoes.map((q, i) => i).filter((i) => registro.respostas[i] !== registro.questoes[i].correta);
   const [filtro, setFiltro] = useState(erradas.length ? 'erradas' : 'todas');
   const [virando, setVirando] = useState(false);
   const [aviso, setAviso] = useState(null);
+  const [explicando, setExplicando] = useState({});   // índice -> true | mensagem de erro
+  const [abertos, setAbertos] = useState({});          // textos de apoio abertos
   const virados = new Set(registro.flashcards || []);
-  const pendentes = erradas.filter((i) => !virados.has(registro.questoes[i].id));
   const lista = filtro === 'erradas' ? erradas : registro.questoes.map((q, i) => i);
   const fracos = nota.porAssunto.filter((a) => a.acertos < a.total).slice(0, 6);
+  // questão real não tem matéria no caderno: o aluno escolhe para onde vão os cartões
+  const temReais = registro.questoes.some((q) => q.origem);
+  const destinoValido = materias.some((m) => m.id === destino);
+  const podeVirar = (q) => !q.origem || destinoValido;
+  const pendentes = erradas.filter((i) => !virados.has(registro.questoes[i].id) && podeVirar(registro.questoes[i]));
+  const nomeDestino = (materias.find((m) => m.id === destino) || {}).nome;
 
   const virar = async (indices) => {
     setVirando(true);
     setAviso(null);
     try {
       await onVirarFlashcards(registro, indices.map((i) => registro.questoes[i]));
-      setAviso(indices.length === 1 ? 'Virou flashcard, na matéria da questão.' : `${indices.length} flashcards criados, cada um na matéria da sua questão.`);
+      const onde = temReais ? `na matéria ${nomeDestino}` : 'na matéria da questão';
+      setAviso(indices.length === 1 ? `Virou flashcard, ${onde}.` : `${indices.length} flashcards criados, ${temReais ? onde : 'cada um na matéria da sua questão'}.`);
     } catch (err) {
       setAviso(`Não deu para criar: ${(err && err.message) || 'erro'}`);
     } finally {
       setVirando(false);
+    }
+  };
+
+  const explicar = async (i) => {
+    setExplicando((e) => ({ ...e, [i]: true }));
+    try {
+      await onExplicar(registro, i);
+      setExplicando((e) => { const n = { ...e }; delete n[i]; return n; });
+    } catch (err) {
+      setExplicando((e) => ({ ...e, [i]: typeof err === 'string' ? err : (err && err.message) || 'Não deu para explicar agora.' }));
     }
   };
 
@@ -632,6 +642,20 @@ function Resultado({ registro, onVirarFlashcards, onNova }) {
           </div>
         )}
       >
+        {temReais && erradas.length > 0 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', margin: '0 0 12px' }}>
+            <span style={{ color: fraco(0.5), fontSize: 12.5 }}>Flashcards das questões reais vão para</span>
+            <select
+              data-destino=""
+              value={destinoValido ? destino : ''}
+              onChange={(e) => onDestino(e.target.value)}
+              style={{ background: PAINEL, color: TEXTO, border: `1px solid ${destinoValido ? fraco(0.18) : 'rgba(217,165,92,0.5)'}`, borderRadius: 8, padding: '5px 8px', fontSize: 12.5, fontFamily: 'inherit', maxWidth: 300 }}
+            >
+              <option value="" disabled>escolha a matéria...</option>
+              {materias.map((m) => <option key={m.id} value={m.id}>{m.caderno} · {m.nome}</option>)}
+            </select>
+          </div>
+        )}
         {aviso && <p style={{ color: AMBAR, fontSize: 12.5, margin: '0 0 10px' }}>{aviso}</p>}
         {lista.length === 0 && <p style={{ color: VERDE, fontSize: 13 }}>Nenhuma errada. 🎯</p>}
         {lista.map((i) => {
@@ -639,15 +663,27 @@ function Resultado({ registro, onVirarFlashcards, onNova }) {
           const r = registro.respostas[i];
           const acertou = r === q.correta;
           const virou = virados.has(q.id);
+          const textoBase = q.textoId && registro.textos ? registro.textos[q.textoId] : '';
+          const estadoExplicar = explicando[i];
           return (
             <div key={q.id} className="prova-correcao" style={{ background: PAINEL, border: `1px solid ${fraco(0.08)}`, borderLeft: `3px solid ${acertou ? VERDE : VERMELHO}`, borderRadius: 11, padding: '14px 16px', marginBottom: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
                 <span style={{ color: acertou ? VERDE : VERMELHO, fontSize: 12, fontWeight: 600 }}>
                   {acertou ? <Check size={12} style={{ verticalAlign: -2 }} /> : <X size={12} style={{ verticalAlign: -2 }} />} Questão {i + 1}
                 </span>
-                <span style={{ color: fraco(0.38), fontSize: 11.5 }}>{q.materiaNome} · {q.assunto} · {ROTULO_DIF[q.dificuldade] || ''}</span>
+                <span style={{ color: fraco(0.38), fontSize: 11.5 }}>
+                  {[q.materiaNome, q.assunto, ROTULO_DIF[q.dificuldade], q.origem && `${q.origem.nome}, questão ${q.origem.numero}`].filter(Boolean).join(' · ')}
+                </span>
                 {r === null && <span style={{ color: VERMELHO, fontSize: 11.5 }}>sem resposta</span>}
               </div>
+              {textoBase && (
+                <div style={{ margin: '0 0 8px' }}>
+                  <button onClick={() => setAbertos((a) => ({ ...a, [i]: !a[i] }))} style={{ background: 'none', border: 'none', color: fraco(0.45), fontSize: 12, cursor: 'pointer', padding: 0, textDecoration: 'underline' }}>
+                    {abertos[i] ? 'Esconder o texto de apoio' : 'Ver o texto de apoio'}
+                  </button>
+                  {abertos[i] && <p style={{ color: fraco(0.65), fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-wrap', margin: '7px 0 0', padding: '9px 11px', background: fraco(0.03), borderRadius: 8 }}>{textoBase}</p>}
+                </div>
+              )}
               <p style={{ color: TEXTO, fontSize: 14, lineHeight: 1.55, margin: '0 0 10px', whiteSpace: 'pre-wrap' }}>{q.enunciado}</p>
               {q.alternativas.map((a, k) => {
                 const certa = k === q.correta;
@@ -664,15 +700,36 @@ function Resultado({ registro, onVirarFlashcards, onNova }) {
                   </div>
                 );
               })}
-              <div style={{ marginTop: 10, padding: '9px 11px', background: fraco(0.03), borderRadius: 8 }}>
-                {q.explicacao && <p style={{ color: fraco(0.75), fontSize: 12.5, lineHeight: 1.55, margin: '0 0 6px' }}>{q.explicacao}</p>}
-                <p style={{ color: fraco(0.45), fontSize: 12, lineHeight: 1.5, margin: 0, fontStyle: 'italic' }}>No seu material: “{q.trecho}”</p>
-              </div>
+              {(q.explicacao || q.trecho) && (
+                <div data-explicacao="" style={{ marginTop: 10, padding: '9px 11px', background: fraco(0.03), borderRadius: 8 }}>
+                  {q.concorda === false && (
+                    <p style={{ color: AMBAR, fontSize: 12.5, lineHeight: 1.5, margin: '0 0 6px' }}>
+                      A IA acha que o gabarito oficial pode estar errado — confira se houve recurso.
+                    </p>
+                  )}
+                  {q.explicacao && <p style={{ color: fraco(0.75), fontSize: 12.5, lineHeight: 1.55, margin: q.trecho ? '0 0 6px' : 0, whiteSpace: 'pre-wrap' }}>{q.explicacao}</p>}
+                  {q.trecho && <p style={{ color: fraco(0.45), fontSize: 12, lineHeight: 1.5, margin: 0, fontStyle: 'italic' }}>No seu material: “{q.trecho}”</p>}
+                </div>
+              )}
+              {q.origem && !q.explicacao && (
+                <div style={{ marginTop: 9 }}>
+                  {estadoExplicar === true ? (
+                    <span style={{ color: fraco(0.5), fontSize: 12 }}>A IA está explicando...</span>
+                  ) : iaDisponivel() ? (
+                    <button data-explicar={i} onClick={() => explicar(i)} style={{ ...chip(false, false), display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <Sparkles size={12} /> Explicar com IA
+                    </button>
+                  ) : null}
+                  {typeof estadoExplicar === 'string' && <span style={{ color: VERMELHO, fontSize: 12, marginLeft: 8 }}>{estadoExplicar}</span>}
+                </div>
+              )}
               {!acertou && (
                 <div style={{ marginTop: 9, display: 'flex', justifyContent: 'flex-end' }}>
                   {virou
                     ? <span style={{ color: VERDE, fontSize: 12 }}><Check size={12} style={{ verticalAlign: -2 }} /> Virou flashcard</span>
-                    : <button onClick={() => virar([i])} disabled={virando} style={{ ...chip(false, virando), display: 'flex', alignItems: 'center', gap: 5 }}><Layers size={12} /> Virar flashcard</button>}
+                    : podeVirar(q)
+                      ? <button onClick={() => virar([i])} disabled={virando} style={{ ...chip(false, virando), display: 'flex', alignItems: 'center', gap: 5 }}><Layers size={12} /> Virar flashcard</button>
+                      : <span style={{ color: fraco(0.35), fontSize: 12 }}>Escolha acima a matéria dos flashcards</span>}
                 </div>
               )}
             </div>
@@ -688,10 +745,54 @@ function Resultado({ registro, onVirarFlashcards, onNova }) {
 export function ProvaScreen({ store, cadernos, carregarNotas, onFlashcards, onBack }) {
   const [dados, setDados] = useState({ provas: [], emAndamento: null });
   const [carregado, setCarregado] = useState(false);
-  const [tela, setTela] = useState('montar');   // montar | pronta | fazendo | resultado
+  const [tela, setTela] = useState('montar');   // montar | importar | pronta | fazendo | resultado
   const [gerada, setGerada] = useState(null);
   const [vendo, setVendo] = useState(null);
+  const [origem, setOrigem] = useState(() => {
+    try { return localStorage.getItem('prova-origem') === 'reais' ? 'reais' : 'ia'; } catch (err) { return 'ia'; }
+  });
+  const [banco, setBanco] = useState({ provas: [], destinoFlashcards: null });
   const dadosRef = useRef(dados);
+  const bancoRef = useRef(banco);
+  const docsDoBanco = useRef(new Map());
+
+  const escolherOrigem = (o) => {
+    setOrigem(o);
+    try { localStorage.setItem('prova-origem', o); } catch (err) { /* sem storage: só não lembra */ }
+  };
+
+  // O banco de provas anteriores: um índice leve (BANCO_KEY) e um documento
+  // por prova importada, carregado só quando é usado.
+  const salvarBanco = useCallback((fn) => {
+    const novo = fn(bancoRef.current);
+    bancoRef.current = novo;
+    setBanco(novo);
+    store.save(BANCO_KEY, novo);
+    return novo;
+  }, [store]);
+
+  const carregarBanco = useCallback(async (id) => {
+    if (docsDoBanco.current.has(id)) return docsDoBanco.current.get(id);
+    const doc = await store.load(bancoDocKey(id));
+    if (doc) docsDoBanco.current.set(id, doc);
+    return doc;
+  }, [store]);
+
+  const guardarImportada = (meta, doc) => {
+    docsDoBanco.current.set(meta.id, doc);
+    store.save(bancoDocKey(meta.id), doc);
+    salvarBanco((b) => ({ ...b, provas: [meta, ...(b.provas || []).filter((x) => x.id !== meta.id)] }));
+    escolherOrigem('reais');
+    setTela('montar');
+  };
+
+  const apagarImportada = (id) => {
+    docsDoBanco.current.delete(id);
+    store.remove(bancoDocKey(id));
+    salvarBanco((b) => ({ ...b, provas: (b.provas || []).filter((x) => x.id !== id) }));
+  };
+
+  const materias = useMemo(() => (cadernos || []).flatMap((c) => (c.materias || []).map((m) => ({ id: m.id, nome: m.name, caderno: c.name }))), [cadernos]);
 
   // Toda mudança vai para o estado e para o documento salvo (sincronizado).
   const salvar = useCallback((fn) => {
@@ -715,8 +816,15 @@ export function ProvaScreen({ store, cadernos, carregarNotas, onFlashcards, onBa
     let cancelado = false;
     (async () => {
       let salvo = null;
+      let indice = null;
       try { salvo = await store.load(PROVAS_KEY); } catch (err) { /* nada salvo */ }
+      try { indice = await store.load(BANCO_KEY); } catch (err) { /* nada importado */ }
       if (cancelado) return;
+      if (indice) {
+        const b = { provas: Array.isArray(indice.provas) ? indice.provas : [], destinoFlashcards: indice.destinoFlashcards || null };
+        bancoRef.current = b;
+        setBanco(b);
+      }
       const inicial = { provas: (salvo && Array.isArray(salvo.provas)) ? salvo.provas : [], emAndamento: (salvo && salvo.emAndamento) || null };
       dadosRef.current = inicial;
       setDados(inicial);
@@ -745,6 +853,7 @@ export function ProvaScreen({ store, cadernos, carregarNotas, onFlashcards, onBa
       limiteSeg: Math.round(questoes.length * config.porQuestaoMin * 60),
       ...config,
       questoes,
+      ...(gerada.textos && Object.keys(gerada.textos).length ? { textos: gerada.textos } : {}),
       respostas: questoes.map(() => null),
       marcadas: [],
     };
@@ -771,15 +880,50 @@ export function ProvaScreen({ store, cadernos, carregarNotas, onFlashcards, onBa
   }, [salvar]);
 
   const virarFlashcards = async (registro, questoes) => {
+    const destino = bancoRef.current.destinoFlashcards;
     const porMateria = new Map();
-    for (const q of questoes) porMateria.set(q.materiaId, [...(porMateria.get(q.materiaId) || []), q]);
-    for (const [materiaId, qs] of porMateria) await onFlashcards(materiaId, qs.map(questaoParaCartao));
+    for (const q of questoes) {
+      // questão real vai para a matéria que o aluno escolheu
+      const materiaId = q.origem ? destino : q.materiaId;
+      if (!materiaId) throw new Error('escolha a matéria dos flashcards');
+      porMateria.set(materiaId, [...(porMateria.get(materiaId) || []), q]);
+    }
+    const textoDe = (q) => (q.textoId && registro.textos ? registro.textos[q.textoId] : '');
+    for (const [materiaId, qs] of porMateria) await onFlashcards(materiaId, qs.map((q) => questaoParaCartao(q, textoDe(q))));
     const ids = [...new Set([...(registro.flashcards || []), ...questoes.map((q) => q.id)])];
     salvar((d) => atualizarRegistro(d, registro.id, { flashcards: ids }));
     setVendo((v) => (v && v.id === registro.id ? { ...v, flashcards: ids } : v));
   };
 
-  const titulo = tela === 'fazendo' ? null : tela === 'resultado' ? 'Resultado' : 'Prova';
+  // Explicação de questão real, sob pedido: fica guardada na prova feita e no
+  // banco (a próxima vez que a questão cair, já vem explicada).
+  const explicar = async (registro, i) => {
+    const q = registro.questoes[i];
+    const textoBase = q.textoId && registro.textos ? registro.textos[q.textoId] : '';
+    const { explicacao, concorda } = await pedirExplicacaoAIA(q, textoBase);
+    const extra = concorda ? { explicacao } : { explicacao, concorda: false };
+    // a partir do que está salvo agora, não do registro do clique: duas
+    // explicações pedidas juntas não se apagam
+    const comExplicacao = (qs) => qs.map((x, k) => (k === i ? { ...x, ...extra } : x));
+    salvar((d) => {
+      const atual = (d.provas || []).find((p) => p.id === registro.id);
+      return atual && atual.questoes ? atualizarRegistro(d, registro.id, { questoes: comExplicacao(atual.questoes) }) : d;
+    });
+    setVendo((v) => (v && v.id === registro.id ? { ...v, questoes: comExplicacao(v.questoes) } : v));
+    if (q.origem) {
+      try {
+        const carregado = await carregarBanco(q.origem.bancoId);
+        const doc = docsDoBanco.current.get(q.origem.bancoId) || carregado;   // o mais novo, se outra explicação já mexeu
+        if (doc) {
+          const novo = { ...doc, questoes: doc.questoes.map((x) => (x.numero === q.origem.numero ? { ...x, ...extra } : x)) };
+          docsDoBanco.current.set(q.origem.bancoId, novo);
+          store.save(bancoDocKey(q.origem.bancoId), novo);
+        }
+      } catch (err) { /* a prova importada pode ter sido apagada: a explicação fica só na prova feita */ }
+    }
+  };
+
+  const titulo = tela === 'fazendo' || tela === 'importar' ? null : tela === 'resultado' ? 'Resultado' : 'Prova';
 
   return (
     <div style={{
@@ -797,7 +941,7 @@ export function ProvaScreen({ store, cadernos, carregarNotas, onFlashcards, onBa
 
       {tela !== 'fazendo' && (
         <button
-          onClick={tela === 'resultado' || tela === 'pronta' ? () => { setTela('montar'); setGerada(null); setVendo(null); } : onBack}
+          onClick={tela === 'resultado' || tela === 'pronta' || tela === 'importar' ? () => { setTela('montar'); setGerada(null); setVendo(null); } : onBack}
           style={{
             position: 'fixed', top: 16, left: 16, zIndex: 10, display: 'flex', alignItems: 'center', gap: 6,
             background: 'rgba(29,32,41,0.9)', backdropFilter: 'blur(10px)', border: `1px solid ${fraco(0.12)}`,
@@ -818,12 +962,20 @@ export function ProvaScreen({ store, cadernos, carregarNotas, onFlashcards, onBa
         <p style={{ color: fraco(0.35), fontSize: 13 }}>Carregando...</p>
       ) : tela === 'montar' ? (
         <Montar
+          origem={origem}
+          onOrigem={escolherOrigem}
           cadernos={cadernos}
           carregarNotas={carregarNotas}
           provas={dados.provas}
+          banco={banco}
+          carregarBanco={carregarBanco}
+          onImportar={() => setTela('importar')}
+          onApagar={apagarImportada}
           onGerada={(g) => { setGerada(g); setTela('pronta'); }}
           onVerProva={(p) => { setVendo(p); setTela('resultado'); }}
         />
+      ) : tela === 'importar' ? (
+        <ImportarProva onSalvo={guardarImportada} onCancelar={() => setTela('montar')} />
       ) : tela === 'pronta' && gerada ? (
         <Pronta gerada={gerada} onComecar={comecar} onDescartar={() => { setGerada(null); setTela('montar'); }} />
       ) : tela === 'fazendo' && dados.emAndamento ? (
@@ -835,7 +987,15 @@ export function ProvaScreen({ store, cadernos, carregarNotas, onFlashcards, onBa
           onSair={onBack}
         />
       ) : tela === 'resultado' && vendo && vendo.questoes ? (
-        <Resultado registro={vendo} onVirarFlashcards={virarFlashcards} onNova={() => { setVendo(null); setTela('montar'); }} />
+        <Resultado
+          registro={vendo}
+          onVirarFlashcards={virarFlashcards}
+          onExplicar={explicar}
+          materias={materias}
+          destino={banco.destinoFlashcards}
+          onDestino={(id) => salvarBanco((b) => ({ ...b, destinoFlashcards: id }))}
+          onNova={() => { setVendo(null); setTela('montar'); }}
+        />
       ) : null}
     </div>
   );

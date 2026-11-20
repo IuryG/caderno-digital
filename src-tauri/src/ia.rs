@@ -32,6 +32,11 @@ const PROMPT_DA_PROVA: &str = "Você elabora provas de múltipla escolha para um
 para concurso, em português do Brasil, com acentuação correta. Cada questão tem uma só resposta certa, comprovada \
 pelo material do aluno. Responda apenas no formato pedido.";
 
+const PROMPT_DA_LEITURA: &str = "Você copia questões e gabaritos de provas de concurso a partir do texto extraído de \
+PDFs, sem mudar nem responder nada. Responda apenas no formato pedido.";
+const PROMPT_DA_EXPLICACAO: &str = "Você é professor de cursinho para concursos públicos no Brasil e explica \
+questões de prova para um aluno, em português do Brasil, de forma clara e curta. Responda apenas no formato pedido.";
+
 // ~120 mil caracteres de conteúdo (src/ia.js MAX_ANOTACOES) com acento ocupam
 // mais bytes que caracteres; sobra folga para as instruções.
 const LIMITE_PEDIDO: usize = 600_000;
@@ -50,6 +55,10 @@ const ESQUEMA_ANOTACOES: &str = r#"{"type":"object","properties":{"cartoes":{"ty
 const ESQUEMA_INTERNET: &str = r#"{"type":"object","properties":{"cartoes":{"type":"array","items":{"type":"object","properties":{"frente":{"type":"string"},"verso":{"type":"string"},"fonte":{"type":"string"}},"required":["frente","verso","fonte"]}}},"required":["cartoes"]}"#;
 const ESQUEMA_BUSCA: &str = r#"{"type":"object","properties":{"resposta":{"type":"string"},"blocos":{"type":"array","items":{"type":"object","properties":{"id":{"type":"string"},"motivo":{"type":"string"}},"required":["id","motivo"]}}},"required":["resposta","blocos"]}"#;
 const ESQUEMA_PROVA: &str = r#"{"type":"object","properties":{"questoes":{"type":"array","items":{"type":"object","properties":{"materia":{"type":"string"},"assunto":{"type":"string"},"dificuldade":{"type":"string","enum":["facil","media","dificil"]},"enunciado":{"type":"string"},"alternativas":{"type":"array","items":{"type":"string"},"minItems":5,"maxItems":5},"correta":{"type":"integer","minimum":0,"maximum":4},"trecho":{"type":"string"},"explicacao":{"type":"string"}},"required":["materia","assunto","dificuldade","enunciado","alternativas","correta","trecho","explicacao"]}}},"required":["questoes"]}"#;
+
+const ESQUEMA_QUESTOES: &str = r#"{"type":"object","properties":{"capa":{"type":"object","properties":{"cargo":{"type":"string"},"tipo":{"type":"string"}},"required":["cargo","tipo"]},"textos":{"type":"array","items":{"type":"object","properties":{"de":{"type":"integer"},"ate":{"type":"integer"},"texto":{"type":"string"}},"required":["de","ate","texto"]}},"questoes":{"type":"array","items":{"type":"object","properties":{"numero":{"type":"integer"},"disciplina":{"type":"string"},"assunto":{"type":"string"},"enunciado":{"type":"string"},"alternativas":{"type":"array","items":{"type":"string"}},"figura":{"type":"boolean"}},"required":["numero","disciplina","assunto","enunciado","alternativas","figura"]}}},"required":["capa","textos","questoes"]}"#;
+const ESQUEMA_GABARITO: &str = r#"{"type":"object","properties":{"tabelas":{"type":"array","items":{"type":"object","properties":{"cargo":{"type":"string"},"tipo":{"type":"string"},"respostas":{"type":"array","items":{"type":"object","properties":{"numero":{"type":"integer"},"resposta":{"type":"string"}},"required":["numero","resposta"]}}},"required":["cargo","tipo","respostas"]}},"sugerida":{"type":"integer"},"motivo":{"type":"string"}},"required":["tabelas","sugerida","motivo"]}"#;
+const ESQUEMA_EXPLICACAO: &str = r#"{"type":"object","properties":{"explicacao":{"type":"string"},"concorda":{"type":"boolean"}},"required":["explicacao","concorda"]}"#;
 
 // O que muda de um pedido para outro. Quais ferramentas cada um libera é
 // decidido aqui, nunca pela página.
@@ -104,6 +113,22 @@ pub async fn perguntar_caderno(pedido: String) -> Result<String, String> {
 #[tauri::command]
 pub async fn gerar_prova(pedido: String) -> Result<String, String> {
     let tarefa = Tarefa { ferramentas: "", esquema: ESQUEMA_PROVA, sistema: PROMPT_DA_PROVA, prazo: Duration::from_secs(360) };
+    tauri::async_runtime::spawn_blocking(move || executar(pedido, tarefa))
+        .await
+        .map_err(|e| format!("Falha interna ao chamar a IA: {e}"))?
+}
+
+// Provas anteriores (src/provas-anteriores.js): separar as questões de um
+// pedaço do PDF da prova, ler o PDF do gabarito, ou explicar uma questão já
+// com o gabarito oficial. Sem ferramentas: só o texto que a página mandou.
+#[tauri::command]
+pub async fn ler_prova_anterior(pedido: String, tarefa: String) -> Result<String, String> {
+    let tarefa = match tarefa.as_str() {
+        "questoes" => Tarefa { ferramentas: "", esquema: ESQUEMA_QUESTOES, sistema: PROMPT_DA_LEITURA, prazo: Duration::from_secs(360) },
+        "gabarito" => Tarefa { ferramentas: "", esquema: ESQUEMA_GABARITO, sistema: PROMPT_DA_LEITURA, prazo: Duration::from_secs(240) },
+        "explicar" => Tarefa { ferramentas: "", esquema: ESQUEMA_EXPLICACAO, sistema: PROMPT_DA_EXPLICACAO, prazo: Duration::from_secs(120) },
+        _ => return Err("Tarefa desconhecida.".into()),
+    };
     tauri::async_runtime::spawn_blocking(move || executar(pedido, tarefa))
         .await
         .map_err(|e| format!("Falha interna ao chamar a IA: {e}"))?

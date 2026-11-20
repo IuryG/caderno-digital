@@ -42,6 +42,7 @@ fn main() {
             ia::gerar_flashcards,
             ia::perguntar_caderno,
             ia::gerar_prova,
+            ia::ler_prova_anterior,
             arquivos::salvar_pdf,
             avisos::agendar_avisos,
             avisos::configurar_bandeja,
