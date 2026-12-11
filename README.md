@@ -4,6 +4,13 @@ Cadernos → matérias → canvas infinito. Notas, sticky notes, tabelas, linhas
 tempo, flashcards com repetição espaçada, formas e grifo. Busca em todos os
 cadernos (com pergunta à IA) e avisos do planner pelo Windows.
 
+App de estudo para Windows, feito em **React** e empacotado com **Tauri**, com login e sincronização na nuvem pelo **Supabase** (cada aluno só acessa os próprios dados, por RLS), funcionamento offline e atualização automática assinada.
+
+**Baixar para Windows:** https://github.com/IuryG/caderno-digital-releases/releases/latest
+
+![Caderno digital](docs/captura.jpg)
+![Caderno digital](docs/captura-2.jpg)
+
 ## Rodar
 
 ```bash
